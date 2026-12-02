@@ -16,10 +16,24 @@
     <link rel="apple-touch-icon" href="logo.png">
     <script>
         if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js')
-                    .then(reg => console.log('Service Worker terdaftar!', reg))
-                    .catch(err => console.log('Service Worker gagal terdaftar', err));
+            window.addEventListener('load', async () => {
+                const hadController = Boolean(navigator.serviceWorker.controller);
+                try {
+                    const registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+                    // Periksa SW terbaru setiap kali pengunjung membuka website.
+                    await registration.update();
+                    registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
+                    if (hadController) {
+                        navigator.serviceWorker.addEventListener('controllerchange', () => {
+                            if (!window.__twidyVersionReloaded) {
+                                window.__twidyVersionReloaded = true;
+                                window.location.reload();
+                            }
+                        });
+                    }
+                } catch (error) {
+                    console.warn('Pembaruan Service Worker gagal:', error);
+                }
             });
         }
     </script>
