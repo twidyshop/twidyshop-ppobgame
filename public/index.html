@@ -97,6 +97,29 @@
     </style>
 </head>
 <body class="min-h-screen flex flex-col relative pb-20 md:pb-0">
+    <!-- PWA INSTALL MODAL -->
+    <div id="pwaInstallModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm px-4 py-6">
+        <div class="relative w-full max-w-sm overflow-hidden rounded-2xl border border-blue-400/30 bg-[#131b2f] p-6 text-center shadow-2xl shadow-blue-950/40">
+            <button id="pwaInstallClose" type="button" aria-label="Tutup" class="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-white/10 hover:text-white">
+                <i class="fas fa-times"></i>
+            </button>
+            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-400/30 bg-blue-500/15 shadow-lg shadow-blue-900/20">
+                <img src="logo.png" alt="TwidyShop" class="h-12 w-12 rounded-xl object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden')">
+                <i class="fas fa-store hidden text-2xl text-blue-300"></i>
+            </div>
+            <p class="mb-1 text-xs font-bold uppercase tracking-[0.2em] text-blue-300">TwidyShop App</p>
+            <h2 class="mb-2 text-xl font-black text-white">Install TwidyShop</h2>
+            <p id="pwaInstallGuide" class="text-sm leading-relaxed text-slate-300">Pasang TwidyShop agar lebih praktis dibuka seperti aplikasi.</p>
+            <button id="pwaInstallAction" type="button" class="mt-5 hidden w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-900/30 transition hover:bg-blue-500">
+                <i class="fas fa-download mr-2"></i> Install Sekarang
+            </button>
+            <button id="pwaInstallLater" type="button" class="mt-3 w-full rounded-xl border border-white/10 px-5 py-2.5 text-sm font-semibold text-slate-300 transition hover:bg-white/5">
+                Nanti Saja
+            </button>
+            <p class="mt-4 text-[10px] text-slate-500">Akses lebih praktis langsung dari layar utama perangkatmu.</p>
+        </div>
+    </div>
+
 
     <!-- Sticky Navbar Tlibrary Style -->
     <nav class="sticky top-0 z-40 flex justify-between items-center px-3 md:px-8 py-3 bg-bgCard/95 backdrop-blur-md border-b border-borderDim shadow-md">
@@ -721,36 +744,108 @@
     </footer>
 
     <script>
-        // --- PWA INSTALLATION LOGIC ---
-        let deferredPrompt;
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            const installBtn = document.getElementById('btnInstallPwa');
-            if (installBtn) installBtn.style.display = 'block';
+        // --- TWIDYSHOP PWA INSTALL PROMPT ---
+        let deferredPrompt = null;
+        const pwaInstallModal = document.getElementById('pwaInstallModal');
+        const pwaInstallAction = document.getElementById('pwaInstallAction');
+        const pwaInstallGuide = document.getElementById('pwaInstallGuide');
+        const pwaInstallClose = document.getElementById('pwaInstallClose');
+        const pwaInstallLater = document.getElementById('pwaInstallLater');
+        const pwaDismissKey = 'twidy_pwa_install_dismissed_until';
+
+        function isTwidyStandalone() {
+            return window.matchMedia('(display-mode: standalone)').matches ||
+                window.matchMedia('(display-mode: fullscreen)').matches ||
+                window.navigator.standalone === true;
+        }
+
+        function wasPwaPromptDismissed() {
+            try {
+                return Number(localStorage.getItem(pwaDismissKey) || 0) > Date.now();
+            } catch (error) {
+                return false;
+            }
+        }
+
+        function hidePwaInstallModal() {
+            if (pwaInstallModal) pwaInstallModal.classList.add('hidden');
+        }
+
+        function dismissPwaInstallModal() {
+            try {
+                localStorage.setItem(pwaDismissKey, String(Date.now() + 7 * 24 * 60 * 60 * 1000));
+            } catch (error) {}
+            hidePwaInstallModal();
+        }
+
+        function updatePwaInstallContent() {
+            if (!pwaInstallGuide || !pwaInstallAction) return;
+            const ua = navigator.userAgent || '';
+            const isAndroid = /Android/i.test(ua);
+            const isIOS = /iPhone|iPad|iPod/i.test(ua);
+            const isEdge = /Edg/i.test(ua);
+            const isChrome = /Chrome/i.test(ua) && !/Edg|OPR|SamsungBrowser/i.test(ua);
+
+            if (deferredPrompt) {
+                pwaInstallGuide.textContent = 'Pasang TwidyShop di perangkatmu agar bisa dibuka langsung seperti aplikasi.';
+                pwaInstallAction.classList.remove('hidden');
+                pwaInstallAction.innerHTML = '<i class="fas fa-download mr-2"></i> Install Sekarang';
+                return;
+            }
+
+            pwaInstallAction.classList.add('hidden');
+            if (isAndroid) {
+                pwaInstallGuide.textContent = 'Untuk memasang: buka menu ⋮ di browser, lalu pilih “Install app” atau “Tambahkan ke layar utama”.';
+            } else if (isIOS) {
+                pwaInstallGuide.textContent = 'Untuk memasang: tekan tombol Bagikan di Safari, lalu pilih “Add to Home Screen” / “Tambahkan ke Layar Utama”.';
+            } else if (isEdge) {
+                pwaInstallGuide.textContent = 'Untuk memasang: klik ikon aplikasi di sisi kanan address bar, atau buka menu Edge → Apps → Install this site as an app.';
+            } else if (isChrome) {
+                pwaInstallGuide.textContent = 'Untuk memasang: klik ikon Install di sisi kanan address bar Chrome, atau buka menu ⋮ → Cast, save and share → Install page as app.';
+            } else {
+                pwaInstallGuide.textContent = 'Jika browser mendukung PWA, buka menu browser dan cari pilihan “Install app”, “Install this site” atau “Tambahkan ke layar utama”.';
+            }
+        }
+
+        function showPwaInstallModal() {
+            if (!pwaInstallModal || isTwidyStandalone() || wasPwaPromptDismissed()) return;
+            updatePwaInstallContent();
+            pwaInstallModal.classList.remove('hidden');
+        }
+
+        window.addEventListener('beforeinstallprompt', (event) => {
+            event.preventDefault();
+            deferredPrompt = event;
+            if (pwaInstallModal && !pwaInstallModal.classList.contains('hidden')) updatePwaInstallContent();
         });
 
-        document.addEventListener('DOMContentLoaded', () => {
-            const installBtn = document.getElementById('btnInstallPwa');
-            if (installBtn) {
-                installBtn.addEventListener('click', async () => {
-                    if (deferredPrompt) {
-                        deferredPrompt.prompt();
-                        const { outcome } = await deferredPrompt.userChoice;
-                        if (outcome === 'accepted') {
-                            installBtn.style.display = 'none'; 
-                        }
-                        deferredPrompt = null;
-                    }
-                });
-            }
+        if (pwaInstallAction) {
+            pwaInstallAction.addEventListener('click', async () => {
+                if (!deferredPrompt) return;
+                deferredPrompt.prompt();
+                const choice = await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                if (choice && choice.outcome === 'accepted') {
+                    hidePwaInstallModal();
+                } else {
+                    updatePwaInstallContent();
+                }
+            });
+        }
+
+        [pwaInstallClose, pwaInstallLater].forEach((button) => {
+            if (button) button.addEventListener('click', dismissPwaInstallModal);
         });
 
         window.addEventListener('appinstalled', () => {
-            const installBtn = document.getElementById('btnInstallPwa');
-            if (installBtn) installBtn.style.display = 'none';
+            deferredPrompt = null;
+            hidePwaInstallModal();
         });
-        // -----------------------------
+
+        if (!isTwidyStandalone() && !wasPwaPromptDismissed()) {
+            window.setTimeout(showPwaInstallModal, 3500);
+        }
+        // ------------------------------------
 
         const categoriesData = {
             game: [
