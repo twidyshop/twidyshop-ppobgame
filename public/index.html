@@ -1635,7 +1635,7 @@
         function prepareStrukTemplate() {
             if (!activeReceipt) throw new Error('Data struk tidak tersedia.');
 
-            const finalPriceVal = parseInt(document.getElementById('editReceiptPrice').value) || parseInt(activeReceipt.harga.replace(/\\./g, ''));
+            const finalPriceVal = parseInt(document.getElementById('editReceiptPrice').value) || parseInt(activeReceipt.harga.replace(/\./g, ''));
             const finalHarga = finalPriceVal.toLocaleString('id-ID');
 
             document.getElementById('struk-trxid').innerText = activeReceipt.orderId;
@@ -1644,7 +1644,7 @@
             document.getElementById('struk-tujuan').innerText = activeReceipt.tujuan;
             document.getElementById('struk-harga').innerText = finalHarga;
 
-            const rawSnText = activeReceipt.sn.replace(/<br\\s*\\/?>/mg, "\\n");
+            const rawSnText = activeReceipt.sn.replace(/<br\s*\/?>/mg, "\n");
             document.getElementById('struk-sn').innerHTML = activeReceipt.sn.includes('<br>') ? rawSnText : activeReceipt.sn;
 
             return html2canvas(document.querySelector("#struk-container"), {
