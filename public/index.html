@@ -660,7 +660,10 @@
                     <input type="number" id="editReceiptPrice" class="w-full bg-bgCard p-2.5 rounded-lg border border-borderDim text-sm text-white outline-none focus:border-blue-500" placeholder="Ubah harga jual..." />
                     <p class="text-[9px] text-textMuted mt-1">Hanya mengubah angka pada gambar struk, tidak merubah database.</p>
                 </div>
-                <button onclick="executeDownloadStruk()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-xl transition text-sm flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(37,99,235,0.4)]">
+                <button id="btnShareStruk" onclick="executeShareStruk()" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3 px-4 rounded-xl transition text-sm flex items-center justify-center gap-2">
+                    <i class="fas fa-share-alt"></i> Bagikan Gambar Struk
+                </button>
+                <button id="btnDownloadStruk" onclick="executeDownloadStruk()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-xl transition text-sm flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(37,99,235,0.4)]">
                     <i class="fas fa-download"></i> Simpan Gambar Struk
                 </button>
             </div>
@@ -1629,15 +1632,10 @@
             document.getElementById('previewHarga').innerText = val.toLocaleString('id-ID');
         });
 
-        function executeDownloadStruk() {
-            if(!activeReceipt) return;
-            
-            const btn = document.querySelector('#receiptModal button.bg-blue-600');
-            const originalBtn = btn.innerHTML;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
-            btn.disabled = true;
+        function prepareStrukTemplate() {
+            if (!activeReceipt) throw new Error('Data struk tidak tersedia.');
 
-            const finalPriceVal = parseInt(document.getElementById('editReceiptPrice').value) || parseInt(activeReceipt.harga.replace(/\./g, ''));
+            const finalPriceVal = parseInt(document.getElementById('editReceiptPrice').value) || parseInt(activeReceipt.harga.replace(/\\./g, ''));
             const finalHarga = finalPriceVal.toLocaleString('id-ID');
 
             document.getElementById('struk-trxid').innerText = activeReceipt.orderId;
@@ -1645,22 +1643,82 @@
             document.getElementById('struk-produk').innerText = activeReceipt.produk;
             document.getElementById('struk-tujuan').innerText = activeReceipt.tujuan;
             document.getElementById('struk-harga').innerText = finalHarga;
-            
-            const rawSnText = activeReceipt.sn.replace(/<br\s*\/?>/mg, "\n");
+
+            const rawSnText = activeReceipt.sn.replace(/<br\\s*\\/?>/mg, "\\n");
             document.getElementById('struk-sn').innerHTML = activeReceipt.sn.includes('<br>') ? rawSnText : activeReceipt.sn;
 
-            setTimeout(() => {
-                html2canvas(document.querySelector("#struk-container"), { scale: 2, logging: false }).then(canvas => {
-                    let link = document.createElement('a');
-                    link.download = `Struk-${activeReceipt.orderId}.png`;
-                    link.href = canvas.toDataURL("image/png");
-                    link.click();
-                    
-                    btn.innerHTML = originalBtn;
-                    btn.disabled = false;
+            return html2canvas(document.querySelector("#struk-container"), {
+                scale: 2,
+                logging: false,
+                backgroundColor: '#ffffff'
+            });
+        }
+
+        function setReceiptActionBusy(button, busyText, isBusy) {
+            if (!button.dataset.originalHtml) button.dataset.originalHtml = button.innerHTML;
+            button.disabled = isBusy;
+            button.innerHTML = isBusy ? '<i class="fas fa-spinner fa-spin"></i> ' + busyText : button.dataset.originalHtml;
+        }
+
+        async function executeDownloadStruk() {
+            if (!activeReceipt) return;
+
+            const btn = document.getElementById('btnDownloadStruk');
+            setReceiptActionBusy(btn, 'Menyimpan...', true);
+            try {
+                const orderId = activeReceipt.orderId;
+                const canvas = await prepareStrukTemplate();
+                const blob = await new Promise((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('Gagal membuat gambar struk.')), 'image/png'));
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.download = `Struk-${orderId}.png`;
+                link.href = url;
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+                closeReceiptModal();
+            } catch (error) {
+                console.error('Gagal menyimpan struk:', error);
+                alert('Gagal membuat gambar struk. Silakan coba lagi.');
+            } finally {
+                setReceiptActionBusy(btn, '', false);
+            }
+        }
+
+        async function executeShareStruk() {
+            if (!activeReceipt) return;
+
+            const btn = document.getElementById('btnShareStruk');
+            setReceiptActionBusy(btn, 'Menyiapkan gambar...', true);
+            try {
+                const orderId = activeReceipt.orderId;
+                const canvas = await prepareStrukTemplate();
+                const blob = await new Promise((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('Gagal membuat gambar struk.')), 'image/png'));
+                const file = new File([blob], `Struk-${orderId}.png`, { type: 'image/png' });
+
+                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        title: 'Struk Pembelian Twidy Shop',
+                        text: 'Bukti pembelian Twidy Shop',
+                        files: [file]
+                    });
                     closeReceiptModal();
-                });
-            }, 100);
+                } else {
+                    alert('Browser ini belum mendukung berbagi gambar langsung. Gambar struk akan diunduh agar tetap bisa dikirim melalui WhatsApp.');
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.download = `Struk-${orderId}.png`;
+                    link.href = url;
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1500);
+                }
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error('Gagal membagikan struk:', error);
+                    alert('Gagal membagikan struk. Silakan coba lagi atau gunakan tombol Simpan Gambar Struk.');
+                }
+            } finally {
+                setReceiptActionBusy(btn, '', false);
+            }
         }
 
         function hubungiCS(orderId) {
