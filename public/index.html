@@ -192,17 +192,25 @@
             <!-- Kategori Layanan (Tlibrary Style) -->
             <div class="pt-2">
                 <h2 class="text-base md:text-xl font-bold text-white mb-3">Kategori Layanan</h2>
-                <div class="flex overflow-x-auto gap-2 md:gap-3 pb-2 hide-scrollbar snap-x">
-                    <button onclick="switchCategory('game')" id="btnCatGame" class="cat-pill snap-start shrink-0 active"><i class="fas fa-gamepad text-blue-400"></i> Game</button>
-                    <button onclick="switchCategory('pulsa')" id="btnCatPulsa" class="cat-pill snap-start shrink-0"><i class="fas fa-mobile-alt text-cyan-400"></i> Pulsa</button>
-                    <button onclick="switchCategory('emoney')" id="btnCatEmoney" class="cat-pill snap-start shrink-0"><i class="fas fa-wallet text-green-400"></i> E-Money</button>
-                    <button onclick="switchCategory('pln')" id="btnCatPln" class="cat-pill snap-start shrink-0"><i class="fas fa-bolt text-yellow-400"></i> Token PLN & Stream</button>
-                    <button onclick="switchCategory('tagihan')" id="btnCatTagihan" class="cat-pill snap-start shrink-0"><i class="fas fa-file-invoice-dollar text-purple-400"></i> Tagihan</button>
-                    <button onclick="switchCategory('ebook')" id="btnCatEbook" class="cat-pill snap-start shrink-0"><i class="fas fa-book text-pink-400"></i> Ebook</button>
-                    <button onclick="switchCategory('ecourse')" id="btnCatEcourse" class="cat-pill snap-start shrink-0"><i class="fas fa-graduation-cap text-blue-500"></i> Ecourse</button>
-                    <button onclick="switchCategory('template')" id="btnCatTemplate" class="cat-pill snap-start shrink-0"><i class="fas fa-file-code text-orange-400"></i> Template</button>
-                    <button onclick="switchCategory('aplikasi')" id="btnCatAplikasi" class="cat-pill snap-start shrink-0"><i class="fab fa-android text-green-500"></i> Aplikasi</button>
+                <div class="relative">
+                    <div id="serviceCategoryScroller" class="flex overflow-x-auto gap-2 md:gap-3 pb-2 hide-scrollbar snap-x pr-8 md:pr-0">
+                        <button onclick="switchCategory('game')" id="btnCatGame" class="cat-pill snap-start shrink-0 active"><i class="fas fa-gamepad text-blue-400"></i> Game</button>
+                        <button onclick="switchCategory('pulsa')" id="btnCatPulsa" class="cat-pill snap-start shrink-0"><i class="fas fa-mobile-alt text-cyan-400"></i> Pulsa</button>
+                        <button onclick="switchCategory('emoney')" id="btnCatEmoney" class="cat-pill snap-start shrink-0"><i class="fas fa-wallet text-green-400"></i> E-Money</button>
+                        <button onclick="switchCategory('pln')" id="btnCatPln" class="cat-pill snap-start shrink-0"><i class="fas fa-bolt text-yellow-400"></i> Token PLN & Stream</button>
+                        <button onclick="switchCategory('tagihan')" id="btnCatTagihan" class="cat-pill snap-start shrink-0"><i class="fas fa-file-invoice-dollar text-purple-400"></i> Tagihan</button>
+                        <button onclick="switchCategory('ebook')" id="btnCatEbook" class="cat-pill snap-start shrink-0"><i class="fas fa-book text-pink-400"></i> Ebook</button>
+                        <button onclick="switchCategory('ecourse')" id="btnCatEcourse" class="cat-pill snap-start shrink-0"><i class="fas fa-graduation-cap text-blue-500"></i> Ecourse</button>
+                        <button onclick="switchCategory('template')" id="btnCatTemplate" class="cat-pill snap-start shrink-0"><i class="fas fa-file-code text-orange-400"></i> Template</button>
+                        <button onclick="switchCategory('aplikasi')" id="btnCatAplikasi" class="cat-pill snap-start shrink-0"><i class="fab fa-android text-green-500"></i> Aplikasi</button>
+                    </div>
+                    <div id="categoryScrollHint" class="md:hidden pointer-events-none absolute right-0 top-0 bottom-2 flex items-center pl-5 pr-1 bg-gradient-to-l from-[#0b101e] via-[#0b101e]/95 to-transparent text-blue-300 transition-opacity duration-300">
+                        <i class="fas fa-chevron-right text-sm animate-pulse drop-shadow"></i>
+                    </div>
                 </div>
+                <p id="categoryScrollCaption" class="md:hidden mt-1 text-[10px] text-blue-300/90 flex items-center justify-end gap-1">
+                    <i class="fas fa-arrows-left-right"></i> Geser ke kiri untuk kategori lainnya
+                </p>
             </div>
 
             <!-- PPOB LAYOUT (Game, Pulsa, dll) -->
@@ -1153,6 +1161,26 @@
             } finally {
                 clearTimeout(timeoutId);
             }
+        }
+
+        // Petunjuk scroll kategori di layar HP: hilangkan panah saat semua kategori sudah terlihat.
+        function updateCategoryScrollHint() {
+            const scroller = document.getElementById('serviceCategoryScroller');
+            const hint = document.getElementById('categoryScrollHint');
+            const caption = document.getElementById('categoryScrollCaption');
+            if (!scroller || !hint || !caption) return;
+            const hasMore = scroller.scrollWidth > scroller.clientWidth + 4;
+            const atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 4;
+            hint.classList.toggle('hidden', !hasMore || atEnd);
+            caption.classList.toggle('hidden', !hasMore || atEnd);
+        }
+
+        const categoryScroller = document.getElementById('serviceCategoryScroller');
+        if (categoryScroller) {
+            categoryScroller.addEventListener('scroll', updateCategoryScrollHint, { passive: true });
+            window.addEventListener('resize', updateCategoryScrollHint);
+            window.addEventListener('load', updateCategoryScrollHint);
+            requestAnimationFrame(updateCategoryScrollHint);
         }
 
         function switchCategory(cat) {
