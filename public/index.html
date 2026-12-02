@@ -821,14 +821,33 @@
 
         if (pwaInstallAction) {
             pwaInstallAction.addEventListener('click', async () => {
-                if (!deferredPrompt) return;
-                deferredPrompt.prompt();
-                const choice = await deferredPrompt.userChoice;
+                const installPrompt = deferredPrompt;
+                if (!installPrompt) return;
+
+                // Kosongkan event lebih awal agar tidak dipakai ulang.
                 deferredPrompt = null;
-                if (choice && choice.outcome === 'accepted') {
-                    hidePwaInstallModal();
-                } else {
+                pwaInstallAction.disabled = true;
+                pwaInstallAction.classList.add('opacity-60');
+
+                try {
+                    await installPrompt.prompt();
+                    const choice = await installPrompt.userChoice;
+
+                    if (choice && choice.outcome === 'accepted') {
+                        // Tutup segera setelah browser menerima instalasi.
+                        hidePwaInstallModal();
+                        try {
+                            localStorage.setItem(pwaDismissKey, String(Date.now() + 365 * 24 * 60 * 60 * 1000));
+                        } catch (error) {}
+                    } else {
+                        updatePwaInstallContent();
+                    }
+                } catch (error) {
+                    console.warn('Prompt instalasi PWA tidak dapat diselesaikan:', error);
                     updatePwaInstallContent();
+                } finally {
+                    pwaInstallAction.disabled = false;
+                    pwaInstallAction.classList.remove('opacity-60');
                 }
             });
         }
