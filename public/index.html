@@ -208,9 +208,25 @@
                         <i class="fas fa-chevron-right text-sm animate-pulse drop-shadow"></i>
                     </div>
                 </div>
-                <p id="categoryScrollCaption" class="md:hidden mt-1 text-[10px] text-blue-300/90 flex items-center justify-end gap-1">
-                    <i class="fas fa-arrows-left-right"></i> Geser ke kiri untuk kategori lainnya
-                </p>
+                <div id="categoryScrollCaption" class="md:hidden mt-1 overflow-hidden text-[10px] text-blue-300/75">
+                    <div class="category-scroll-marquee flex w-max items-center">
+                        <span class="flex items-center gap-2 px-4"><i class="fas fa-arrows-left-right"></i> Geser untuk melihat kategori lainnya <i class="fas fa-chevron-right text-[9px]"></i></span>
+                        <span class="flex items-center gap-2 px-4" aria-hidden="true"><i class="fas fa-arrows-left-right"></i> Geser untuk melihat kategori lainnya <i class="fas fa-chevron-right text-[9px]"></i></span>
+                    </div>
+                </div>
+                <style>
+                    @keyframes categoryScrollMarquee {
+                        from { transform: translateX(0); }
+                        to { transform: translateX(-50%); }
+                    }
+                    .category-scroll-marquee {
+                        animation: categoryScrollMarquee 16s linear infinite;
+                        will-change: transform;
+                    }
+                    @media (prefers-reduced-motion: reduce) {
+                        .category-scroll-marquee { animation: none; }
+                    }
+                </style>
             </div>
 
             <!-- PPOB LAYOUT (Game, Pulsa, dll) -->
