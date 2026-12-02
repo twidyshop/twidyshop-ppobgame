@@ -129,6 +129,7 @@
                 <a href="#home" onclick="navigate('home')" class="hover:text-white transition flex items-center gap-1.5"><i class="fas fa-home"></i> Beranda</a>
                 <a href="#nontondrama" onclick="navigate('nontondrama')" class="hover:text-white transition flex items-center gap-1.5"><i class="fas fa-film"></i> NontonDrama</a>
                 <a href="#bacakomik" onclick="navigate('bacakomik')" class="hover:text-white transition flex items-center gap-1.5"><i class="fas fa-book-open"></i> BacaKomik</a>
+                <a href="#twidytools" onclick="navigate('twidytools')" class="hover:text-white transition flex items-center gap-1.5"><i class="fas fa-tools"></i> TwidyTools</a>
             </div>
 
             <!-- Cart -->
@@ -143,6 +144,9 @@
                     <i class="fas fa-bars text-[18px] md:text-xl"></i>
                 </button>
                 <div id="hamburgerDropdown" class="hidden absolute right-0 mt-3 w-48 bg-bgCard border border-borderDim rounded-xl shadow-2xl z-50 overflow-hidden divide-y divide-borderDim">
+                    <a href="#nontondrama" onclick="navigate('nontondrama'); toggleHamburger()" class="block px-4 py-3 text-sm text-textMuted hover:bg-bgInput hover:text-white transition"><i class="fas fa-film mr-2 w-5 text-center"></i> NontonDrama</a>
+                    <a href="#bacakomik" onclick="navigate('bacakomik'); toggleHamburger()" class="block px-4 py-3 text-sm text-textMuted hover:bg-bgInput hover:text-white transition"><i class="fas fa-book-open mr-2 w-5 text-center"></i> BacaKomik</a>
+                    <a href="#twidytools" onclick="navigate('twidytools'); toggleHamburger()" class="block px-4 py-3 text-sm text-textMuted hover:bg-bgInput hover:text-white transition"><i class="fas fa-tools mr-2 w-5 text-center"></i> TwidyTools</a>
                     <a href="#riwayat" onclick="navigate('riwayat'); toggleHamburger()" class="block px-4 py-3 text-sm text-textMuted hover:bg-bgInput hover:text-white transition"><i class="fas fa-receipt mr-2 w-5 text-center"></i> Riwayat Transaksi</a>
                     <a href="#panduan" onclick="navigate('panduan'); toggleHamburger()" class="block px-4 py-3 text-sm text-textMuted hover:bg-bgInput hover:text-white transition"><i class="fas fa-info-circle mr-2 w-5 text-center"></i> Info & Panduan</a>
                     <a href="#admin" onclick="navigate('admin'); toggleHamburger()" class="block px-4 py-3 text-sm text-textMuted hover:bg-bgInput hover:text-white transition"><i class="fas fa-user-shield mr-2 w-5 text-center"></i> Akun / Panel</a>
@@ -338,6 +342,13 @@
         <div id="view-bacakomik" class="hidden w-full h-[85vh] md:h-[80vh] flex flex-col">
             <div class="bg-bgCard rounded-xl border border-borderDim overflow-hidden flex-grow w-full h-full shadow-lg">
                 <iframe src="https://komiktlib.vercel.app/" class="w-full h-full border-none bg-black" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+            </div>
+        </div>
+
+        <!-- VIEW TWIDYTOOLS -->
+        <div id="view-twidytools" class="hidden w-full h-[85vh] md:h-[80vh] flex flex-col">
+            <div class="bg-bgCard rounded-xl border border-borderDim overflow-hidden flex-grow w-full h-full shadow-lg">
+                <iframe src="https://twidytools.my.id/" title="TwidyTools" class="w-full h-full border-none bg-black" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>
             </div>
         </div>
 
@@ -968,7 +979,7 @@
         }
 
         function navigate(viewName) {
-            ['topup', 'riwayat', 'nontondrama', 'bacakomik', 'panduan', 'admin'].forEach(v => {
+            ['topup', 'riwayat', 'nontondrama', 'bacakomik', 'twidytools', 'panduan', 'admin'].forEach(v => {
                 const el = document.getElementById('view-' + v);
                 if(el) el.classList.add('hidden');
             });
