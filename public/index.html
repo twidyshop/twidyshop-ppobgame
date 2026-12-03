@@ -1475,8 +1475,17 @@
                     onSuccess: function() {
                         document.getElementById('searchOrderId').value = json.orderId;
                         navigate('riwayat');
-                        hotelMessage('Pembayaran diterima. Sistem sedang mengirim dan mengonfirmasi booking hotel.');
                         searchTransaction();
+                        if (window.hotelBookingPoller) clearInterval(window.hotelBookingPoller);
+                        let attempts = 0;
+                        window.hotelBookingPoller = setInterval(() => {
+                            attempts += 1;
+                            searchTransaction();
+                            if (attempts >= 36) {
+                                clearInterval(window.hotelBookingPoller);
+                                window.hotelBookingPoller = null;
+                            }
+                        }, 5000);
                     },
                     onPending: function() { alert('Pembayaran masih menunggu. Booking hotel belum dikirim sebelum pembayaran dikonfirmasi.'); },
                     onError: function() { alert('Pembayaran gagal. Booking hotel tidak dikirim.'); },
