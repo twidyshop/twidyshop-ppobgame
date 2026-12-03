@@ -378,7 +378,7 @@
                             <label class="md:col-span-4">
                                 <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Tamu & Kamar</span>
                                 <select id="hotelGuests" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
-                                    <option value="1|1">1 Tamu · 1 Kamar</option><option value="2|1" selected>2 Tamu · 1 Kamar</option><option value="3|1">3 Tamu · 1 Kamar</option><option value="4|1">4 Tamu · 1 Kamar</option><option value="4|2">4 Tamu · 2 Kamar</option><option value="6|2">6 Tamu · 2 Kamar</option>
+                                    <option value="1|1">1 Tamu · 1 Kamar</option><option value="2|1" selected>2 Tamu · 1 Kamar</option><option value="3|1">3 Tamu · 1 Kamar</option><option value="4|1">4 Tamu · 1 Kamar</option><option value="4|2">4 Tamu · 2 Kamar</option><option value="3|2">3 Tamu · 2 Kamar</option>
                                 </select>
                             </label>
                             <div class="md:col-span-12">
@@ -1361,7 +1361,6 @@
                     selectedHotelCity = { id: cities[0].id, name: cities[0].name };
                     document.getElementById('hotelDestination').value = cities[0].name;
                     box.classList.add('hidden');
-                    searchHotels();
                 }
             } catch (error) {
                 box.innerHTML = '<div class="p-3 text-xs text-rose-300">' + error.message + '</div>';
