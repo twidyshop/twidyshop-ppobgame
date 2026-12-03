@@ -81,7 +81,8 @@ function hotelHttpError(error) {
         : (typeof data === 'string' && !data.trim().startsWith('<') ? data.slice(0, 180) : '');
     let message = upstreamMessage || error.message || 'Permintaan hotel Digiflazz gagal.';
     if (status === 403) {
-        message = 'Digiflazz menolak akses Hotel (HTTP 403). Periksa apakah fitur/API Hotel sudah diaktifkan untuk akun dan API key yang dipakai, serta apakah IP server sudah diizinkan Digiflazz.';
+        // Keep upstream response details: a bare HTTP 403 is not a Digiflazz rc code.
+        message = 'Endpoint Hotel mengembalikan HTTP 403 sebelum respons API Digiflazz diterima.';
     } else if (status) {
         message = upstreamMessage
             ? 'Digiflazz Hotel HTTP ' + status + ': ' + upstreamMessage
@@ -391,8 +392,15 @@ app.post('/api/hotel/destinations', async (req, res) => {
         const result = await hotelPost('content/search', 'hotel.content', { keyword });
         res.json({ data: result.data || { cities: [], properties: [] } });
     } catch (error) {
-        console.error('[Digiflazz Hotel] Destination search:', error.message);
-        res.status(502).json({ message: error.message || 'Gagal mencari destinasi hotel.' });
+        console.error('[Digiflazz Hotel] Destination search:', JSON.stringify({
+            message: error.message, httpStatus: error.httpStatus || null,
+            rc: error.rc || null, responseData: error.responseData || null
+        }));
+        res.status(502).json({
+            message: error.message || 'Gagal mencari destinasi hotel.',
+            upstreamStatus: error.httpStatus || null,
+            digiflazzCode: error.rc || null
+        });
     }
 });
 
