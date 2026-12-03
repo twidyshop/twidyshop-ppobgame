@@ -58,127 +58,6 @@ let cacheTimestamp = 0;
 const CACHE_DURATION = 5 * 60 * 1000;
 const adminSessions = new Map();
 const pascaQuotes = new Map();
-const hotelSessions = new Map();
-const hotelQuotes = new Map();
-const HOTEL_CODE = process.env.DIGIFLAZZ_HOTEL_CODE || 'skuhotel';
-
-function hotelCredentials() {
-    const username = process.env.DIGIFLAZZ_USERNAME;
-    const apiKey = process.env.DIGIFLAZZ_API_KEY;
-    if (!username || !apiKey) throw new Error('Kredensial Digiflazz belum dikonfigurasi.');
-    return { username, apiKey };
-}
-function hotelSign(additional) {
-    const { username, apiKey } = hotelCredentials();
-    return crypto.createHash('md5').update(username + apiKey + additional).digest('hex');
-}
-function hotelHttpError(error) {
-    const status = error.response?.status;
-    const data = error.response?.data;
-    const rc = data && typeof data === 'object' ? data.rc : null;
-    const upstreamMessage = data && typeof data === 'object'
-        ? (data.message || data.error || data.detail)
-        : (typeof data === 'string' && !data.trim().startsWith('<') ? data.slice(0, 180) : '');
-    let message = upstreamMessage || error.message || 'Permintaan hotel Digiflazz gagal.';
-    if (status === 403) {
-        // Keep upstream response details: a bare HTTP 403 is not a Digiflazz rc code.
-        message = 'Endpoint Hotel mengembalikan HTTP 403 sebelum respons API Digiflazz diterima.';
-    } else if (status) {
-        message = upstreamMessage
-            ? 'Digiflazz Hotel HTTP ' + status + ': ' + upstreamMessage
-            : 'Digiflazz Hotel mengembalikan HTTP ' + status + '.';
-    }
-    const wrapped = new Error(message);
-    wrapped.httpStatus = status || null;
-    wrapped.rc = rc || null;
-    wrapped.responseData = data || null;
-    return wrapped;
-}
-async function hotelPost(endpoint, additional, params, timeout = 65000) {
-    const { username } = hotelCredentials();
-    let response;
-    try {
-        response = await axios.post('https://api.digiflazz.com/v1/hotel/' + endpoint, {
-            username, sign: hotelSign(additional), code: HOTEL_CODE, ...params
-        }, { headers: { 'Content-Type': 'application/json' }, timeout });
-    } catch (error) {
-        throw hotelHttpError(error);
-    }
-    if (String(response.data?.rc) !== '00') {
-        const error = new Error(response.data?.message || 'Permintaan hotel Digiflazz gagal.');
-        error.rc = response.data?.rc;
-        error.responseData = response.data;
-        throw error;
-    }
-    return response.data;
-}
-async function hotelGet(endpoint, additional) {
-    const { username } = hotelCredentials();
-    let response;
-    try {
-        response = await axios.get('https://api.digiflazz.com/v1/hotel/' + endpoint, {
-            params: { username, sign: hotelSign(additional), code: HOTEL_CODE }, timeout: 65000
-        });
-    } catch (error) {
-        throw hotelHttpError(error);
-    }
-    if (String(response.data?.rc) !== '00') {
-        const error = new Error(response.data?.message || 'Permintaan hotel Digiflazz gagal.');
-        error.rc = response.data?.rc;
-        error.responseData = response.data;
-        throw error;
-    }
-    return response.data;
-}
-function getHotelSession(session) {
-    const item = hotelSessions.get(String(session || ''));
-    if (!item || item.expiresAt < Date.now()) {
-        if (item) hotelSessions.delete(String(session));
-        return null;
-    }
-    return item;
-}
-function applyHotelBookingResult(trx, result) {
-    const data = result?.data || {};
-    if (data.reply_type === 'recheck') {
-        trx.status = 'DIPROSES';
-        trx.sn = 'Harga atau ketersediaan kamar berubah setelah pembayaran. Pesanan perlu penanganan admin sebelum booking dilanjutkan.';
-        trx.hotel_recheck_data = data.recheck_data || data;
-        return;
-    }
-    const booking = data.booking_data || {};
-    trx.hotel_booking = booking;
-    trx.hotel_booking_number = booking.booking_number || '';
-    trx.status = Number(booking.status) === 1 ? 'SUKSES' : Number(booking.status) === 2 ? 'GAGAL' : 'DIPROSES';
-    trx.sn = Number(booking.status) === 1
-        ? 'Booking hotel berhasil. Nomor booking: ' + (booking.booking_number || '-')
-        : Number(booking.status) === 2
-            ? 'Booking hotel gagal. Hubungi admin untuk tindak lanjut pembayaran.'
-            : 'Booking hotel diterima dan sedang dikonfirmasi. Nomor referensi: ' + (booking.booking_number || trx.order_id);
-}
-async function submitHotelBooking(trx, db) {
-    if (!trx.is_hotel || trx.hotel_booking_submitted) return;
-    trx.hotel_booking_submitted = true;
-    trx.status = 'DIPROSES';
-    trx.sn = 'Pembayaran diterima. Mengirim pemesanan hotel ke Digiflazz.';
-    saveDB(db);
-    try {
-        const payload = await hotelPost('booking', 'hotel.booking' + trx.order_id, {
-            session: trx.hotel_data.session,
-            group_id: trx.hotel_data.group_id,
-            ref_id: trx.order_id,
-            pax: trx.hotel_data.pax,
-            auto_allow_price_change: false
-        }, 125000);
-        applyHotelBookingResult(trx, payload);
-        saveDB(db);
-    } catch (error) {
-        console.error('[Digiflazz Hotel] Booking error:', error.message, error.rc || '');
-        trx.status = 'DIPROSES';
-        trx.sn = 'Pembayaran diterima, tetapi status booking belum terkonfirmasi. Sistem akan mengecek nomor referensi booking.';
-        saveDB(db);
-    }
-}
 
 function isAdmin(req) {
     const header = String(req.headers.authorization || '');
@@ -373,120 +252,6 @@ app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
     res.json({ success: true, message: 'Produk berhasil dihapus!' });
 });
 
-
-/* --- DIGIFLAZZ HOTEL API --- */
-app.get('/api/hotel/countries', async (req, res) => {
-    try {
-        const result = await hotelGet('content/country', 'hotel.content');
-        res.json({ data: Array.isArray(result.data) ? result.data : [] });
-    } catch (error) {
-        console.error('[Digiflazz Hotel] Countries:', error.message);
-        res.status(502).json({ message: error.message || 'Gagal memuat negara.' });
-    }
-});
-
-app.post('/api/hotel/destinations', async (req, res) => {
-    const keyword = String(req.body?.keyword || '').trim();
-    if (keyword.length < 2 || keyword.length > 80) return res.status(400).json({ message: 'Masukkan minimal 2 karakter destinasi.' });
-    try {
-        const result = await hotelPost('content/search', 'hotel.content', { keyword });
-        res.json({ data: result.data || { cities: [], properties: [] } });
-    } catch (error) {
-        console.error('[Digiflazz Hotel] Destination search:', JSON.stringify({
-            message: error.message, httpStatus: error.httpStatus || null,
-            rc: error.rc || null, responseData: error.responseData || null
-        }));
-        res.status(502).json({
-            message: error.message || 'Gagal mencari destinasi hotel.',
-            upstreamStatus: error.httpStatus || null,
-            digiflazzCode: error.rc || null
-        });
-    }
-});
-
-app.post('/api/hotel/search', async (req, res) => {
-    const { cityId, propertyId, checkIn, checkOut, totalRoom, totalAdult, totalChild, childAge, stars, page } = req.body || {};
-    if (typeof cityId !== 'string' || !cityId || !/^\d{4}-\d{2}-\d{2}$/.test(String(checkIn || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(checkOut || '')) || checkOut <= checkIn) {
-        return res.status(400).json({ message: 'Destinasi dan tanggal menginap tidak valid.' });
-    }
-    const rooms = Number(totalRoom || 1), adults = Number(totalAdult || 2), children = Number(totalChild || 0);
-    if (!Number.isInteger(rooms) || rooms < 1 || rooms > 5 || !Number.isInteger(adults) || adults < 1 || adults > 4 || !Number.isInteger(children) || children < 0 || children > 2) {
-        return res.status(400).json({ message: 'Jumlah kamar atau tamu tidak valid.' });
-    }
-    try {
-        const result = await hotelPost('search', 'hotel.search', {
-            city_id: cityId, ...(propertyId ? { property_id: String(propertyId) } : {}), check_in: checkIn, check_out: checkOut,
-            pax_count: { total_room: rooms, total_adult: adults, total_child: children, child_age: Array.isArray(childAge) ? childAge : [] },
-            ...(Array.isArray(stars) && stars.length ? { stars } : {}),
-            page: Math.max(1, Number(page) || 1)
-        });
-        const session = result.meta?.session;
-        if (session) hotelSessions.set(String(session), {
-            expiresAt: Date.now() + 19 * 60 * 1000,
-            cityId, checkIn, checkOut,
-            paxCount: { total_room: rooms, total_adult: adults, total_child: children, child_age: Array.isArray(childAge) ? childAge : [] }
-        });
-        res.json({ data: Array.isArray(result.data) ? result.data : [], meta: result.meta || {} });
-    } catch (error) {
-        console.error('[Digiflazz Hotel] Search:', error.message, error.rc || '');
-        res.status(502).json({ message: error.message || 'Pencarian hotel gagal.' });
-    }
-});
-
-app.post('/api/hotel/property', async (req, res) => {
-    const session = String(req.body?.session || '');
-    const propertyId = String(req.body?.propertyId || '');
-    if (!getHotelSession(session) || !propertyId) return res.status(400).json({ message: 'Sesi pencarian kedaluwarsa. Silakan cari hotel lagi.' });
-    try {
-        const result = await hotelPost('content/property', 'hotel.content', { session, property_id: propertyId });
-        res.json({ data: result.data });
-    } catch (error) {
-        console.error('[Digiflazz Hotel] Property detail:', error.message);
-        res.status(502).json({ message: error.message || 'Gagal memuat detail hotel.' });
-    }
-});
-
-app.post('/api/hotel/quote', async (req, res) => {
-    const session = String(req.body?.session || '');
-    const groupId = String(req.body?.groupId || '');
-    if (!getHotelSession(session) || !groupId) return res.status(400).json({ message: 'Sesi atau pilihan kamar tidak valid. Cari hotel kembali.' });
-    try {
-        const result = await hotelPost('recheck', 'hotel.recheck', { session, group_id: groupId });
-        const property = result.data || {};
-        const room = (property.rooms || []).find(r => (r.groups || []).some(g => String(g.group_id) === groupId));
-        const group = room?.groups?.find(g => String(g.group_id) === groupId);
-        const basePrice = Number(group?.total_price);
-        if (!group || !Number.isSafeInteger(basePrice) || basePrice <= 0) return res.status(409).json({ message: 'Tarif kamar tidak ditemukan atau sudah berubah. Silakan pilih kamar lagi.' });
-        const quoteToken = crypto.randomBytes(24).toString('hex');
-        const amount = calculateMargin(basePrice);
-        hotelQuotes.set(quoteToken, {
-            session, groupId, basePrice, amount, expiresAt: Date.now() + 5 * 60 * 1000,
-            propertyName: property.name || '', roomName: room.name || '', planLabel: group.plan_label || '',
-            checkIn: getHotelSession(session).checkIn, checkOut: getHotelSession(session).checkOut,
-            paxCount: getHotelSession(session).paxCount
-        });
-        res.json({ success: true, quoteToken, basePrice, amount, propertyName: property.name, roomName: room.name, planLabel: group.plan_label, data: property });
-    } catch (error) {
-        console.error('[Digiflazz Hotel] Recheck:', error.message, error.rc || '');
-        res.status(502).json({ message: error.message || 'Gagal memastikan harga dan ketersediaan kamar.' });
-    }
-});
-
-app.get('/api/hotel/booking/:refId', async (req, res) => {
-    const refId = String(req.params.refId || '');
-    if (!/^TW-\d+-[a-f0-9]{16}$/i.test(refId)) return res.status(400).json({ message: 'Referensi booking tidak valid.' });
-    try {
-        const { username } = hotelCredentials();
-        const response = await axios.get('https://api.digiflazz.com/v1/hotel/booking/' + encodeURIComponent(refId), {
-            params: { username, sign: hotelSign('hotel.booking' + refId), code: HOTEL_CODE }, timeout: 60000
-        });
-        if (String(response.data?.rc) !== '00') return res.status(502).json({ message: response.data?.message || 'Status booking belum tersedia.' });
-        res.json({ data: response.data.data });
-    } catch (error) {
-        res.status(502).json({ message: error.message || 'Gagal memeriksa status booking.' });
-    }
-});
-
 // --- KATALOG PRODUK: DIGIFLAZZ SAJA ---
 app.get('/api/products', async (req, res) => {
     try {
@@ -579,28 +344,6 @@ app.get('/api/transactions', async (req, res) => {
         if (pendingTrx.length > 0) {
             await Promise.all(pendingTrx.map(async (trx) => {
                 try {
-                    // Booking hotel memiliki endpoint status tersendiri, bukan transaksi prabayar.
-                    if (trx.is_hotel) {
-                        if (!trx.hotel_booking_submitted || trx.hotel_recheck_data) return;
-                        const { username } = hotelCredentials();
-                        const hotelStatus = await axios.get('https://api.digiflazz.com/v1/hotel/booking/' + encodeURIComponent(trx.order_id), {
-                            params: { username, sign: hotelSign('hotel.booking' + trx.order_id), code: HOTEL_CODE },
-                            timeout: 60000
-                        });
-                        if (String(hotelStatus.data?.rc) === '00' && hotelStatus.data?.data) {
-                            const booking = hotelStatus.data.data;
-                            trx.hotel_booking = booking;
-                            trx.hotel_booking_number = booking.booking_number || trx.hotel_booking_number || '';
-                            trx.status = Number(booking.status) === 1 ? 'SUKSES' : Number(booking.status) === 2 ? 'GAGAL' : 'DIPROSES';
-                            trx.sn = Number(booking.status) === 1
-                                ? 'Booking hotel berhasil. Nomor booking: ' + (booking.booking_number || '-')
-                                : Number(booking.status) === 2
-                                    ? 'Booking hotel gagal. Hubungi admin untuk tindak lanjut pembayaran.'
-                                    : 'Booking hotel masih menunggu konfirmasi. Referensi: ' + trx.order_id;
-                            needsSave = true;
-                        }
-                        return;
-                    }
                     // Pesanan lama dari supplier yang sudah dihentikan tidak boleh dikirim ke Digiflazz.
                     if (trx.supplier !== 'digiflazz') return;
                     const user = process.env.DIGIFLAZZ_USERNAME;
@@ -678,30 +421,14 @@ app.get('/api/transactions', async (req, res) => {
 app.post('/api/checkout', async (req, res) => {
   try {
     const body = req.body || {};
-    const { targetId, serverId, isDigital, isPasca, isHotel, cartItems, quoteToken, hotelGuest } = body;
+    const { targetId, serverId, isDigital, isPasca, cartItems, quoteToken } = body;
     if (typeof targetId !== 'string' || !targetId.trim() || targetId.length > 100) return res.status(400).json({ message: 'Nomor tujuan atau email tidak valid.' });
     if (String(process.env.CHECKOUT_ENABLED || '').toLowerCase() !== 'true') return res.status(503).json({ message: 'Checkout sementara dinonaktifkan demi keamanan. Hubungi admin.' });
     if (!process.env.MIDTRANS_SERVER_KEY || !process.env.MIDTRANS_CLIENT_KEY) return res.status(503).json({ message: 'Pembayaran sedang dinonaktifkan: konfigurasi Midtrans belum lengkap.' });
     const orderId = `TW-${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
     const fullTarget = serverId ? `${targetId.trim()}${String(serverId).trim()}` : targetId.trim();
     let amount = 0, originalProductName = '', itemDetails = [], finalProductCode = '', finalSupplier = 'digiflazz', finalCustomNominal = null, finalCartItems = null;
-    if (isHotel === true) {
-      const quote = hotelQuotes.get(String(quoteToken || ''));
-      const guest = hotelGuest || {};
-      if (!quote || quote.expiresAt < Date.now()) return res.status(400).json({ message: 'Kutipan harga hotel kedaluwarsa. Silakan cek kamar kembali.' });
-      if (!['Mr', 'Mrs', 'Ms'].includes(String(guest.salutation)) || !String(guest.firstName || '').trim() || !String(guest.lastName || '').trim() || String(guest.firstName).length > 80 || String(guest.lastName).length > 80) return res.status(400).json({ message: 'Nama tamu utama belum lengkap.' });
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(targetId).trim())) return res.status(400).json({ message: 'Email pemesan tidak valid.' });
-      hotelQuotes.delete(String(quoteToken));
-      amount = quote.amount;
-      originalProductName = ('Hotel: ' + quote.propertyName + ' - ' + quote.roomName + ' (' + quote.planLabel + ')').substring(0, 120);
-      finalProductCode = HOTEL_CODE; finalSupplier = 'digiflazz_hotel';
-      itemDetails = [{ id: 'HOTEL', price: amount, quantity: 1, name: originalProductName.replace(/[\[\]]/g, '').substring(0, 50) }];
-      body._hotelData = {
-        session: quote.session, group_id: quote.groupId,
-        pax: { salutation: guest.salutation, first_name: String(guest.firstName).trim(), last_name: String(guest.lastName).trim() },
-        check_in: quote.checkIn, check_out: quote.checkOut, property_name: quote.propertyName, room_name: quote.roomName
-      };
-    } else if (isDigital === true) {
+    if (isDigital === true) {
       if (!Array.isArray(cartItems) || cartItems.length < 1 || cartItems.length > 20) return res.status(400).json({ message: 'Keranjang produk digital tidak valid.' });
       const catalog = readDigitalDB();
       const authoritativeItems = [];
@@ -742,7 +469,7 @@ app.post('/api/checkout', async (req, res) => {
     const parameter = {
       transaction_details: { order_id: orderId, gross_amount: amount },
       item_details: itemDetails,
-      customer_details: { first_name: 'Pelanggan', last_name: 'TwidyShop', email: (isDigital || isHotel) ? targetId.trim() : 'customer@twidyshop.my.id' }
+      customer_details: { first_name: 'Pelanggan', last_name: 'TwidyShop', email: isDigital ? targetId.trim() : 'customer@twidyshop.my.id' }
     };
     const transaction = await snap.createTransaction(parameter);
     const db = readDB();
@@ -750,7 +477,7 @@ app.post('/api/checkout', async (req, res) => {
       order_id: orderId, target_id: fullTarget, product_code: finalProductCode, product_name: originalProductName,
       amount, status: 'UNPAID', supplier: finalSupplier, custom_nominal: finalCustomNominal,
       sn: isDigital ? 'Menunggu Pembayaran (tautan hanya tersedia setelah lunas).' : '-',
-      is_digital: isDigital === true, is_pasca: isPasca === true, is_hotel: isHotel === true, hotel_data: body._hotelData || null, hotel_booking_submitted: false, download_url: '', cart_items: finalCartItems,
+      is_digital: isDigital === true, is_pasca: isPasca === true, download_url: '', cart_items: finalCartItems,
       created_at: new Date().toISOString()
     });
     saveDB(db);
@@ -785,11 +512,6 @@ app.post('/api/webhook', async (req, res) => {
     if (transaction_status === 'settlement' || transaction_status === 'capture') {
         if (['SUKSES', 'DIPROSES', 'GAGAL'].includes(trx.status)) return res.status(200).send("OK");
         
-        if (trx.is_hotel) {
-            await submitHotelBooking(trx, db);
-            return res.status(200).send("OK");
-        }
-
         if (trx.is_digital) {
             trx.status = 'SUKSES';
             if (trx.cart_items && Array.isArray(trx.cart_items)) {

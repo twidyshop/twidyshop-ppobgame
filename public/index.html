@@ -203,7 +203,6 @@
                         <button onclick="switchCategory('ecourse')" id="btnCatEcourse" class="cat-pill snap-start shrink-0"><i class="fas fa-graduation-cap text-blue-500"></i> Ecourse</button>
                         <button onclick="switchCategory('template')" id="btnCatTemplate" class="cat-pill snap-start shrink-0"><i class="fas fa-file-code text-orange-400"></i> Template</button>
                         <button onclick="switchCategory('aplikasi')" id="btnCatAplikasi" class="cat-pill snap-start shrink-0"><i class="fab fa-android text-green-500"></i> Aplikasi</button>
-                        <button onclick="switchCategory('hotel')" id="btnCatHotel" class="cat-pill snap-start shrink-0"><i class="fas fa-hotel text-amber-400"></i> Hotel</button>
                     </div>
                     <div id="categoryScrollHint" class="md:hidden pointer-events-none absolute right-0 top-0 bottom-2 flex items-center pl-5 pr-1 bg-gradient-to-l from-[#0b101e] via-[#0b101e]/95 to-transparent text-blue-300 transition-opacity duration-300">
                         <i class="fas fa-chevron-right text-sm animate-pulse drop-shadow"></i>
@@ -350,64 +349,6 @@
                 <p class="text-xs text-textMuted -mt-4 ml-2">Eksplorasi koleksi produk digital terbaik kami.</p>
                 <div id="digitalCardsContainer" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5"></div>
             </div>
-
-            <!-- HOTEL BOOKING LAYOUT: OTA-style search experience -->
-            <section id="hotelLayout" class="hidden space-y-5 pt-2">
-                <div class="relative overflow-hidden rounded-2xl border border-borderDim bg-gradient-to-br from-[#172b49] via-[#13233b] to-[#101827] p-5 md:p-8">
-                    <div class="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-blue-500/10 blur-3xl"></div>
-                    <div class="relative max-w-2xl">
-                        <div class="mb-2 inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-blue-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[.18em] text-blue-200"><i class="fas fa-hotel"></i> TwidyStay</div>
-                        <h2 class="text-2xl font-black tracking-tight text-white md:text-4xl">Temukan penginapan untuk perjalananmu.</h2>
-                        <p class="mt-2 max-w-xl text-xs leading-relaxed text-slate-300 md:text-sm">Cari hotel dan akomodasi berdasarkan destinasi, tanggal menginap, serta jumlah tamu.</p>
-                    </div>
-                    <div class="relative mt-6 rounded-2xl border border-white/10 bg-[#0b1424]/90 p-3 shadow-2xl md:p-4">
-                        <div class="grid grid-cols-1 gap-3 md:grid-cols-12">
-                            <label class="md:col-span-12">
-                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Destinasi / Nama Hotel</span>
-                                <span class="flex items-center gap-3 rounded-xl border border-white/10 bg-[#111e32] px-3 py-3"><i class="fas fa-map-marker-alt text-blue-400"></i><input id="hotelDestination" type="text" placeholder="Mau menginap di kota mana?" class="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500"></span>
-                            </label>
-                            <div id="hotelDestinationResults" class="hidden md:col-span-12 -mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#0b1424]"></div>
-                            <label class="md:col-span-4">
-                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-in</span>
-                                <input id="hotelCheckin" type="date" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
-                            </label>
-                            <label class="md:col-span-4">
-                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-out</span>
-                                <input id="hotelCheckout" type="date" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
-                            </label>
-                            <label class="md:col-span-4">
-                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Tamu & Kamar</span>
-                                <select id="hotelGuests" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
-                                    <option value="1|1">1 Tamu · 1 Kamar</option><option value="2|1" selected>2 Tamu · 1 Kamar</option><option value="3|1">3 Tamu · 1 Kamar</option><option value="4|1">4 Tamu · 1 Kamar</option><option value="4|2">4 Tamu · 2 Kamar</option><option value="3|2">3 Tamu · 2 Kamar</option>
-                                </select>
-                            </label>
-                            <div class="md:col-span-12">
-                                <button type="button" onclick="searchHotels()" class="w-full rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-blue-950/40 transition hover:bg-blue-500"><i class="fas fa-search mr-2"></i> Cari Hotel</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-                    <button type="button" onclick="setHotelDestination('Yogyakarta')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
-                        <div class="h-24 bg-gradient-to-br from-amber-900/70 via-orange-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-mountain text-2xl text-amber-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Yogyakarta</div><div class="text-[10px] text-textMuted">Kota budaya & wisata</div></div>
-                    </button>
-                    <button type="button" onclick="setHotelDestination('Bali')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
-                        <div class="h-24 bg-gradient-to-br from-cyan-900/70 via-teal-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-umbrella-beach text-2xl text-cyan-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Bali</div><div class="text-[10px] text-textMuted">Pantai & resort</div></div>
-                    </button>
-                    <button type="button" onclick="setHotelDestination('Jakarta')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
-                        <div class="h-24 bg-gradient-to-br from-blue-900/70 via-indigo-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-city text-2xl text-blue-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Jakarta</div><div class="text-[10px] text-textMuted">Bisnis & staycation</div></div>
-                    </button>
-                    <button type="button" onclick="setHotelDestination('Bandung')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
-                        <div class="h-24 bg-gradient-to-br from-emerald-900/70 via-green-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-leaf text-2xl text-emerald-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Bandung</div><div class="text-[10px] text-textMuted">Sejuk & kuliner</div></div>
-                    </button>
-                </div>
-                <div class="rounded-2xl border border-blue-400/20 bg-blue-400/5 p-4 md:p-5">
-                    <p id="hotelSearchMessage" class="text-xs leading-relaxed text-slate-300">Pilih destinasi dari saran Digiflazz untuk melihat hotel dan harga sesuai tanggal menginap.</p>
-                </div>
-                <div id="hotelResults" class="space-y-3"></div>
-                <div id="hotelPropertyDetail" class="space-y-3"></div>
-                <div id="hotelBookingPanel" class="space-y-3"></div>
-            </section>
         </div>
 
         <!-- VIEW RIWAYAT -->
@@ -995,8 +936,7 @@
             ebook: [],
             ecourse: [],
             template: [],
-            aplikasi: [],
-            hotel: []
+            aplikasi: []
         };
 
         let currentCategory = 'game';
@@ -1024,7 +964,7 @@
             
             // Search PPOB
             let ppobFound = false;
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'hotel'].forEach(cat => {
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan'].forEach(cat => {
                 categoriesData[cat].forEach(item => {
                     if (item.name.toLowerCase().includes(query)) {
                         ppobFound = true;
@@ -1263,7 +1203,7 @@
             currentCategory = cat;
             
             // Handle Pill styling (Tlibrary style)
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'hotel'].forEach(c => {
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi'].forEach(c => {
                 const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                 if(btn) {
                     if (c === cat) {
@@ -1275,13 +1215,6 @@
             });
 
             const isDigital = ['ebook', 'ecourse', 'template', 'aplikasi'].includes(cat);
-            const hotelLayout = document.getElementById('hotelLayout');
-            if (hotelLayout) hotelLayout.classList.toggle('hidden', cat !== 'hotel');
-            if (cat === 'hotel') {
-                document.getElementById('ppobLayout').classList.add('hidden');
-                document.getElementById('digitalLayout').classList.add('hidden');
-                return;
-            }
             if(isDigital) {
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.remove('hidden');
@@ -1302,235 +1235,6 @@
                     document.getElementById('emptySelectionState').classList.add('flex');
                 }
             }
-        }
-
-
-
-        let selectedHotelCity = null;
-        let hotelSearchSession = '';
-        let hotelQuoteSelection = null;
-        let hotelDestinationTimer = null;
-
-        function hotelCurrency(value) {
-            return 'Rp ' + Number(value || 0).toLocaleString('id-ID');
-        }
-        function hotelMessage(message, type = 'info') {
-            const el = document.getElementById('hotelSearchMessage');
-            if (!el) return;
-            el.className = 'mt-1 text-xs leading-relaxed ' + (type === 'error' ? 'text-rose-300' : 'text-slate-400');
-            el.textContent = message;
-        }
-        function setHotelDestination(city) {
-            const input = document.getElementById('hotelDestination');
-            if (!input) return;
-            input.value = city;
-            selectedHotelCity = null;
-            findHotelDestinations(city, true);
-        }
-        async function findHotelDestinations(keyword, autoChoose = false) {
-            const box = document.getElementById('hotelDestinationResults');
-            if (!box || keyword.trim().length < 2) { if (box) box.classList.add('hidden'); return; }
-            box.classList.remove('hidden');
-            box.innerHTML = '<div class="p-3 text-xs text-slate-400"><i class="fas fa-spinner fa-spin mr-2"></i>Mencari destinasi...</div>';
-            try {
-                const response = await fetch('/api/hotel/destinations', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ keyword: keyword.trim() })
-                });
-                const json = await response.json();
-                if (!response.ok) throw new Error(json.message || 'Pencarian destinasi gagal.');
-                const cities = json.data?.cities || [];
-                const properties = json.data?.properties || [];
-                const options = [
-                    ...cities.map(c => ({ id: c.id, name: c.name, subtitle: c.province_name || 'Kota / destinasi', kind: 'city' })),
-                    ...properties.map(p => ({ id: p.city_id, propertyId: p.id, name: p.name, subtitle: (p.city_name || '') + (p.province_name ? ', ' + p.province_name : ''), kind: 'property' }))
-                ].filter(x => x.id && x.name);
-                const unique = options.filter((item, index, arr) => arr.findIndex(x => x.id === item.id && x.name === item.name) === index).slice(0, 8);
-                if (!unique.length) {
-                    box.innerHTML = '<div class="p-3 text-xs text-slate-400">Destinasi tidak ditemukan. Coba kata kunci lain.</div>';
-                    return;
-                }
-                box.innerHTML = unique.map((item, index) => '<button type="button" data-hotel-city="' + encodeURIComponent(item.id) + '" data-hotel-name="' + encodeURIComponent(item.name) + '" data-hotel-property="' + encodeURIComponent(item.propertyId || '') + '" class="flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left last:border-0 hover:bg-white/5"><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/10 text-blue-300"><i class="fas ' + (item.kind === 'city' ? 'fa-map-marker-alt' : 'fa-hotel') + '"></i></span><span class="min-w-0"><strong class="block truncate text-xs text-white">' + item.name.replace(/[&<>"]/g, '') + '</strong><small class="block truncate text-[10px] text-slate-400">' + item.subtitle.replace(/[&<>"]/g, '') + '</small></span></button>').join('');
-                box.querySelectorAll('[data-hotel-city]').forEach(button => button.addEventListener('click', () => {
-                    selectedHotelCity = { id: decodeURIComponent(button.dataset.hotelCity), propertyId: button.dataset.hotelProperty ? decodeURIComponent(button.dataset.hotelProperty) : null, name: decodeURIComponent(button.dataset.hotelName) };
-                    document.getElementById('hotelDestination').value = selectedHotelCity.name;
-                    box.classList.add('hidden');
-                    hotelMessage('Destinasi dipilih: ' + selectedHotelCity.name + '. Silakan lanjutkan pencarian hotel.');
-                }));
-                if (autoChoose && cities.length === 1) {
-                    selectedHotelCity = { id: cities[0].id, name: cities[0].name };
-                    document.getElementById('hotelDestination').value = cities[0].name;
-                    box.classList.add('hidden');
-                }
-            } catch (error) {
-                box.innerHTML = '<div class="p-3 text-xs text-rose-300">' + error.message + '</div>';
-            }
-        }
-
-        async function searchHotels() {
-            const destination = document.getElementById('hotelDestination').value.trim();
-            const checkin = document.getElementById('hotelCheckin').value;
-            const checkout = document.getElementById('hotelCheckout').value;
-            const [guestCount, roomCount] = document.getElementById('hotelGuests').value.split('|');
-            if (!selectedHotelCity || destination !== selectedHotelCity.name) {
-                hotelMessage('Pilih destinasi dari daftar saran Digiflazz terlebih dahulu.', 'error');
-                findHotelDestinations(destination);
-                return;
-            }
-            if (!checkin || !checkout || checkout <= checkin) {
-                hotelMessage('Pilih tanggal check-in dan check-out yang valid.', 'error');
-                return;
-            }
-            const button = document.querySelector('#hotelLayout button[onclick="searchHotels()"]');
-            if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Mencari hotel...'; }
-            document.getElementById('hotelResults').innerHTML = '';
-            document.getElementById('hotelPropertyDetail').innerHTML = '';
-            document.getElementById('hotelBookingPanel').innerHTML = '';
-            hotelQuoteSelection = null;
-            hotelMessage('Menghubungi katalog hotel Digiflazz...');
-            try {
-                const response = await fetch('/api/hotel/search', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ cityId: selectedHotelCity.id, propertyId: selectedHotelCity.propertyId || null, checkIn: checkin, checkOut: checkout, totalRoom: Number(roomCount), totalAdult: Number(guestCount), totalChild: 0 })
-                });
-                const json = await response.json();
-                if (!response.ok) throw new Error(json.message || 'Pencarian hotel gagal.');
-                hotelSearchSession = json.meta?.session || '';
-                renderHotelResults(json.data || []);
-                hotelMessage((json.meta?.total ?? (json.data || []).length) + ' hotel ditemukan dari Digiflazz untuk ' + selectedHotelCity.name + '.');
-            } catch (error) {
-                hotelMessage(error.message, 'error');
-            } finally {
-                if (button) { button.disabled = false; button.innerHTML = '<i class="fas fa-search mr-2"></i> Cari Hotel'; }
-            }
-        }
-
-        function renderHotelResults(properties) {
-            const container = document.getElementById('hotelResults');
-            if (!container) return;
-            if (!properties.length) {
-                container.innerHTML = '<div class="rounded-xl border border-borderDim bg-bgCard p-6 text-center text-sm text-textMuted">Belum ada hotel tersedia untuk tanggal dan destinasi tersebut.</div>';
-                return;
-            }
-            container.innerHTML = '<div class="mb-3 flex items-center justify-between"><h3 class="font-bold text-white">Hotel tersedia</h3><span class="text-[10px] text-textMuted">Data langsung dari Digiflazz</span></div><div class="grid grid-cols-1 gap-3 md:grid-cols-2">' + properties.map(p => {
-                const photo = String(p.main_photo || '').replace(/["<>]/g, '');
-                const area = p.address?.area || p.address?.line_1 || selectedHotelCity?.name || '';
-                return '<article class="overflow-hidden rounded-xl border border-borderDim bg-bgCard"><div class="flex gap-3 p-3"><img src="' + photo + '" alt="" loading="lazy" class="h-28 w-28 shrink-0 rounded-lg bg-bgInput object-cover" onerror="this.style.display=\'none\'"><div class="min-w-0 flex-1"><h4 class="line-clamp-2 text-sm font-bold text-white">' + String(p.name || 'Hotel').replace(/[&<>"]/g, '') + '</h4><div class="mt-1 text-[10px] text-amber-300">' + '★'.repeat(Math.min(5, Math.max(0, Number(p.star) || 0))) + '</div><p class="mt-1 truncate text-[10px] text-textMuted"><i class="fas fa-map-marker-alt mr-1"></i>' + String(area).replace(/[&<>"]/g, '') + '</p><p class="mt-2 text-sm font-extrabold text-blue-400">' + hotelCurrency(p.room_summary?.min_total_price) + '<span class="ml-1 text-[9px] font-normal text-textMuted">/ total</span></p><p class="text-[9px] text-textMuted">' + Number(p.room_summary?.total_available_room || 0) + ' kamar tersedia</p></div></div><button type="button" onclick="viewHotelProperty(\'' + String(p.id).replace(/[^a-zA-Z0-9_-]/g, '') + '\')" class="w-full border-t border-borderDim px-4 py-3 text-xs font-bold text-blue-400 hover:bg-blue-500/10">Lihat kamar & detail <i class="fas fa-arrow-right ml-1"></i></button></article>';
-            }).join('') + '</div>';
-        }
-
-        async function viewHotelProperty(propertyId) {
-            const box = document.getElementById('hotelPropertyDetail');
-            box.innerHTML = '<div class="rounded-xl border border-borderDim bg-bgCard p-5 text-center text-sm text-textMuted"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat detail hotel...</div>';
-            document.getElementById('hotelBookingPanel').innerHTML = '';
-            try {
-                const response = await fetch('/api/hotel/property', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: hotelSearchSession, propertyId }) });
-                const json = await response.json();
-                if (!response.ok) throw new Error(json.message || 'Detail hotel gagal dimuat.');
-                const property = Array.isArray(json.data) ? json.data[0] : json.data;
-                if (!property) throw new Error('Detail hotel tidak tersedia.');
-                const facilities = (property.facilities || []).slice(0, 14).map(x => '<span class="rounded-full bg-white/5 px-2 py-1 text-[10px] text-slate-300">' + String(x).replace(/[&<>"]/g, '') + '</span>').join('');
-                const rooms = property.rooms || [];
-                box.innerHTML = '<article class="overflow-hidden rounded-2xl border border-borderDim bg-bgCard"><div class="p-4 md:p-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="text-lg font-extrabold text-white">' + String(property.name || '').replace(/[&<>"]/g, '') + '</h3><p class="mt-1 text-xs text-textMuted">' + String(property.address?.line_1 || property.address?.area || '').replace(/[&<>"]/g, '') + '</p><p class="mt-1 text-xs text-amber-300">' + '★'.repeat(Math.min(5, Number(property.star) || 0)) + '</p></div><span class="rounded-full bg-blue-500/10 px-3 py-1 text-[10px] text-blue-300">Check-in ' + String(property.check_in_time || '-').slice(0,5) + '</span></div>' + (facilities ? '<div class="mt-3 flex flex-wrap gap-1.5">' + facilities + '</div>' : '') + '</div><div class="space-y-3 border-t border-borderDim p-4"><h4 class="text-sm font-bold text-white">Pilih tipe kamar</h4>' + (rooms.length ? rooms.map(room => '<div class="rounded-xl border border-borderDim bg-bgInput/50 p-3"><div class="flex gap-3"><img src="' + String((room.photos || [])[0] || property.main_photo || '').replace(/["<>]/g, '') + '" class="h-20 w-24 rounded-lg object-cover" alt="" onerror="this.style.display=\'none\'"><div><h5 class="text-xs font-bold text-white">' + String(room.name || 'Kamar').replace(/[&<>"]/g, '') + '</h5><p class="mt-1 text-[10px] text-textMuted">' + String(room.size || '') + '</p><p class="mt-1 text-[10px] text-textMuted">Maks. ' + Number(room.max_adult || 0) + ' dewasa · ' + Number(room.max_child || 0) + ' anak</p></div></div><div class="mt-3 space-y-2">' + (room.groups || []).map(group => '<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/5 bg-[#0b1424] p-3"><div><div class="text-xs font-semibold text-white">' + String(group.plan_label || group.plan || 'Tarif kamar').replace(/[&<>"]/g, '') + '</div><div class="mt-1 text-[10px] text-slate-400">' + (group.cancel_plan === 'NRF' ? 'Tidak dapat dibatalkan' : 'Kebijakan: ' + String(group.cancel_plan || '-')) + (group.is_smoking ? ' · Smoking' : ' · Non-smoking') + '</div><div class="mt-1 text-sm font-extrabold text-blue-400">' + hotelCurrency(group.total_price) + '</div></div><button type="button" onclick="chooseHotelRoom(\'' + String(group.group_id).replace(/[^a-zA-Z0-9_-]/g, '') + '\')" class="rounded-lg bg-blue-600 px-4 py-2 text-[10px] font-bold text-white hover:bg-blue-500">Pilih kamar</button></div>').join('') + '</div></div>').join('') : '<p class="text-xs text-textMuted">Tidak ada kamar tersedia.</p>') + '</div></article>';
-                box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            } catch (error) {
-                box.innerHTML = '<div class="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 text-xs text-rose-300">' + error.message + '</div>';
-            }
-        }
-
-        async function chooseHotelRoom(groupId) {
-            const panel = document.getElementById('hotelBookingPanel');
-            panel.innerHTML = '<div class="rounded-xl border border-borderDim bg-bgCard p-4 text-xs text-textMuted"><i class="fas fa-spinner fa-spin mr-2"></i>Memeriksa ulang harga dan ketersediaan...</div>';
-            try {
-                const response = await fetch('/api/hotel/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: hotelSearchSession, groupId }) });
-                const json = await response.json();
-                if (!response.ok) throw new Error(json.message || 'Harga kamar gagal diverifikasi.');
-                hotelQuoteSelection = json;
-                panel.innerHTML = '<div class="rounded-2xl border border-blue-400/30 bg-bgCard p-4 md:p-5"><div class="mb-3"><h3 class="font-bold text-white">Data pemesan & tamu utama</h3><p class="mt-1 text-[10px] text-textMuted">Harga dan ketersediaan sudah dicek ulang oleh Digiflazz.</p></div><div class="mb-4 rounded-xl bg-blue-500/10 p-3"><div class="text-xs font-bold text-white">' + String(json.propertyName || '').replace(/[&<>"]/g, '') + ' · ' + String(json.roomName || '').replace(/[&<>"]/g, '') + '</div><div class="mt-1 text-[10px] text-textMuted">' + String(json.planLabel || '').replace(/[&<>"]/g, '') + '</div><div class="mt-2 text-xl font-black text-blue-300">' + hotelCurrency(json.amount) + '</div><div class="text-[9px] text-textMuted">Sudah termasuk biaya layanan Twidy Shop</div></div><div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><label class="text-[10px] text-textMuted">Sapaan<select id="hotelSalutation" class="mt-1 w-full rounded-lg border border-borderDim bg-bgInput p-3 text-xs text-white"><option value="Mr">Mr</option><option value="Mrs">Mrs</option><option value="Ms">Ms</option></select></label><label class="text-[10px] text-textMuted">Email pemesan<input id="hotelEmail" type="email" placeholder="email@contoh.com" class="mt-1 w-full rounded-lg border border-borderDim bg-bgInput p-3 text-xs text-white"></label><label class="text-[10px] text-textMuted">Nama depan<input id="hotelFirstName" class="mt-1 w-full rounded-lg border border-borderDim bg-bgInput p-3 text-xs text-white" placeholder="Nama depan"></label><label class="text-[10px] text-textMuted">Nama belakang<input id="hotelLastName" class="mt-1 w-full rounded-lg border border-borderDim bg-bgInput p-3 text-xs text-white" placeholder="Nama belakang"></label></div><button type="button" onclick="checkoutHotel()" id="hotelCheckoutButton" class="mt-4 w-full rounded-xl bg-blue-600 px-4 py-3.5 text-sm font-extrabold text-white hover:bg-blue-500"><i class="fas fa-lock mr-2"></i>Lanjutkan ke Pembayaran</button><p class="mt-2 text-center text-[9px] text-textMuted">Booking hanya dikirim ke Digiflazz setelah pembayaran berhasil dikonfirmasi.</p></div>';
-                panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            } catch (error) {
-                panel.innerHTML = '<div class="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 text-xs text-rose-300">' + error.message + '</div>';
-            }
-        }
-
-        async function checkoutHotel() {
-            const button = document.getElementById('hotelCheckoutButton');
-            const email = document.getElementById('hotelEmail').value.trim();
-            const firstName = document.getElementById('hotelFirstName').value.trim();
-            const lastName = document.getElementById('hotelLastName').value.trim();
-            if (!hotelQuoteSelection || !email || !firstName || !lastName) return alert('Lengkapi email dan nama tamu utama terlebih dahulu.');
-            button.disabled = true;
-            button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Menyiapkan pembayaran...';
-            try {
-                const response = await fetch('/api/checkout', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        targetId: email, isHotel: true, quoteToken: hotelQuoteSelection.quoteToken,
-                        hotelGuest: { salutation: document.getElementById('hotelSalutation').value, firstName, lastName }
-                    })
-                });
-                const json = await response.json();
-                if (!response.ok || !json.token) throw new Error(json.message || 'Gagal menyiapkan pembayaran.');
-                window.snap.pay(json.token, {
-                    onSuccess: function() {
-                        document.getElementById('searchOrderId').value = json.orderId;
-                        navigate('riwayat');
-                        searchTransaction();
-                        if (window.hotelBookingPoller) clearInterval(window.hotelBookingPoller);
-                        let attempts = 0;
-                        window.hotelBookingPoller = setInterval(() => {
-                            attempts += 1;
-                            searchTransaction();
-                            if (attempts >= 36) {
-                                clearInterval(window.hotelBookingPoller);
-                                window.hotelBookingPoller = null;
-                            }
-                        }, 5000);
-                    },
-                    onPending: function() { alert('Pembayaran masih menunggu. Booking hotel belum dikirim sebelum pembayaran dikonfirmasi.'); },
-                    onError: function() { alert('Pembayaran gagal. Booking hotel tidak dikirim.'); },
-                    onClose: function() { alert('Jendela pembayaran ditutup. Booking belum dibuat.'); }
-                });
-            } catch (error) {
-                alert(error.message);
-                button.disabled = false;
-                button.innerHTML = '<i class="fas fa-lock mr-2"></i>Lanjutkan ke Pembayaran';
-            }
-        }
-
-        const hotelCheckinInput = document.getElementById('hotelCheckin');
-        const hotelCheckoutInput = document.getElementById('hotelCheckout');
-        if (hotelCheckinInput && hotelCheckoutInput) {
-            const now = new Date();
-            const localToday = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-            const tomorrowDate = new Date(now.getTime() + 86400000 - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-            hotelCheckinInput.min = localToday;
-            hotelCheckoutInput.min = tomorrowDate;
-            if (!hotelCheckinInput.value) hotelCheckinInput.value = localToday;
-            if (!hotelCheckoutInput.value) hotelCheckoutInput.value = tomorrowDate;
-            hotelCheckinInput.addEventListener('change', () => {
-                const nextDay = new Date(hotelCheckinInput.value + 'T12:00:00');
-                nextDay.setDate(nextDay.getDate() + 1);
-                const minCheckout = new Date(nextDay.getTime() - nextDay.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-                hotelCheckoutInput.min = minCheckout;
-                if (!hotelCheckoutInput.value || hotelCheckoutInput.value <= hotelCheckinInput.value) hotelCheckoutInput.value = minCheckout;
-            });
-        }
-
-        const hotelDestinationInput = document.getElementById('hotelDestination');
-        if (hotelDestinationInput) {
-            hotelDestinationInput.addEventListener('input', () => {
-                selectedHotelCity = null;
-                clearTimeout(hotelDestinationTimer);
-                hotelDestinationTimer = setTimeout(() => findHotelDestinations(hotelDestinationInput.value), 350);
-            });
-            hotelDestinationInput.addEventListener('keydown', event => {
-                if (event.key === 'Enter') {
-                    event.preventDefault();
-                    const first = document.querySelector('#hotelDestinationResults [data-hotel-city]');
-                    if (first) first.click();
-                }
-            });
         }
 
         // Tlibrary Style Digital Cards Rendering
@@ -1778,13 +1482,6 @@
             const items = categoriesData[currentCategory];
             if(!items) return;
             let htmlDesktop = '', htmlMobile = '';
-
-            if (items.length === 0) {
-                const emptyMessage = currentCategory === 'hotel' ? 'Layanan hotel belum tersedia' : 'Belum ada layanan di kategori ini';
-                listDesktop.innerHTML = '<li class="p-4 text-center text-xs text-textMuted">' + emptyMessage + '</li>';
-                gridMobile.innerHTML = '<div class="col-span-3 rounded-xl border border-dashed border-borderDim p-5 text-center text-xs text-textMuted"><i class="fas fa-hotel text-2xl text-amber-400 mb-2 block"></i>' + emptyMessage + '</div>';
-                return;
-            }
 
             items.forEach(item => {
                 if (filter && !item.name.toLowerCase().includes(filter.toLowerCase())) return;
