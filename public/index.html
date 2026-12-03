@@ -369,7 +369,7 @@
                             <div id="hotelDestinationResults" class="hidden md:col-span-12 -mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#0b1424]"></div>
                             <label class="md:col-span-4">
                                 <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-in</span>
-                                <input id="hotelCheckin" type="date" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none" min="2026-12-03">
+                                <input id="hotelCheckin" type="date" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
                             </label>
                             <label class="md:col-span-4">
                                 <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-out</span>
@@ -1487,6 +1487,25 @@
                 button.disabled = false;
                 button.innerHTML = '<i class="fas fa-lock mr-2"></i>Lanjutkan ke Pembayaran';
             }
+        }
+
+        const hotelCheckinInput = document.getElementById('hotelCheckin');
+        const hotelCheckoutInput = document.getElementById('hotelCheckout');
+        if (hotelCheckinInput && hotelCheckoutInput) {
+            const now = new Date();
+            const localToday = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+            const tomorrowDate = new Date(now.getTime() + 86400000 - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+            hotelCheckinInput.min = localToday;
+            hotelCheckoutInput.min = tomorrowDate;
+            if (!hotelCheckinInput.value) hotelCheckinInput.value = localToday;
+            if (!hotelCheckoutInput.value) hotelCheckoutInput.value = tomorrowDate;
+            hotelCheckinInput.addEventListener('change', () => {
+                const nextDay = new Date(hotelCheckinInput.value + 'T12:00:00');
+                nextDay.setDate(nextDay.getDate() + 1);
+                const minCheckout = new Date(nextDay.getTime() - nextDay.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+                hotelCheckoutInput.min = minCheckout;
+                if (!hotelCheckoutInput.value || hotelCheckoutInput.value <= hotelCheckinInput.value) hotelCheckoutInput.value = minCheckout;
+            });
         }
 
         const hotelDestinationInput = document.getElementById('hotelDestination');
