@@ -366,7 +366,7 @@ app.post('/api/hotel/destinations', async (req, res) => {
 });
 
 app.post('/api/hotel/search', async (req, res) => {
-    const { cityId, checkIn, checkOut, totalRoom, totalAdult, totalChild, childAge, stars, page } = req.body || {};
+    const { cityId, propertyId, checkIn, checkOut, totalRoom, totalAdult, totalChild, childAge, stars, page } = req.body || {};
     if (typeof cityId !== 'string' || !cityId || !/^\d{4}-\d{2}-\d{2}$/.test(String(checkIn || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(checkOut || '')) || checkOut <= checkIn) {
         return res.status(400).json({ message: 'Destinasi dan tanggal menginap tidak valid.' });
     }
@@ -376,7 +376,7 @@ app.post('/api/hotel/search', async (req, res) => {
     }
     try {
         const result = await hotelPost('search', 'hotel.search', {
-            city_id: cityId, check_in: checkIn, check_out: checkOut,
+            city_id: cityId, ...(propertyId ? { property_id: String(propertyId) } : {}), check_in: checkIn, check_out: checkOut,
             pax_count: { total_room: rooms, total_adult: adults, total_child: children, child_age: Array.isArray(childAge) ? childAge : [] },
             ...(Array.isArray(stars) && stars.length ? { stars } : {}),
             page: Math.max(1, Number(page) || 1)
