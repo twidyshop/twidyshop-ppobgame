@@ -1343,7 +1343,7 @@
                 const properties = json.data?.properties || [];
                 const options = [
                     ...cities.map(c => ({ id: c.id, name: c.name, subtitle: c.province_name || 'Kota / destinasi', kind: 'city' })),
-                    ...properties.map(p => ({ id: p.city_id, name: p.name, subtitle: (p.city_name || '') + (p.province_name ? ', ' + p.province_name : ''), kind: 'property' }))
+                    ...properties.map(p => ({ id: p.city_id, propertyId: p.id, name: p.name, subtitle: (p.city_name || '') + (p.province_name ? ', ' + p.province_name : ''), kind: 'property' }))
                 ].filter(x => x.id && x.name);
                 const unique = options.filter((item, index, arr) => arr.findIndex(x => x.id === item.id && x.name === item.name) === index).slice(0, 8);
                 if (!unique.length) {
@@ -1352,7 +1352,7 @@
                 }
                 box.innerHTML = unique.map((item, index) => '<button type="button" data-hotel-city="' + encodeURIComponent(item.id) + '" data-hotel-name="' + encodeURIComponent(item.name) + '" class="flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left last:border-0 hover:bg-white/5"><span class="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/10 text-blue-300"><i class="fas ' + (item.kind === 'city' ? 'fa-map-marker-alt' : 'fa-hotel') + '"></i></span><span class="min-w-0"><strong class="block truncate text-xs text-white">' + item.name.replace(/[&<>"]/g, '') + '</strong><small class="block truncate text-[10px] text-slate-400">' + item.subtitle.replace(/[&<>"]/g, '') + '</small></span></button>').join('');
                 box.querySelectorAll('[data-hotel-city]').forEach(button => button.addEventListener('click', () => {
-                    selectedHotelCity = { id: decodeURIComponent(button.dataset.hotelCity), name: decodeURIComponent(button.dataset.hotelName) };
+                    selectedHotelCity = { id: decodeURIComponent(button.dataset.hotelCity), propertyId: button.dataset.hotelProperty ? decodeURIComponent(button.dataset.hotelProperty) : null, name: decodeURIComponent(button.dataset.hotelName) };
                     document.getElementById('hotelDestination').value = selectedHotelCity.name;
                     box.classList.add('hidden');
                     hotelMessage('Destinasi dipilih: ' + selectedHotelCity.name + '. Silakan lanjutkan pencarian hotel.');
@@ -1391,7 +1391,7 @@
             try {
                 const response = await fetch('/api/hotel/search', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ cityId: selectedHotelCity.id, checkIn: checkin, checkOut: checkout, totalRoom: Number(roomCount), totalAdult: Number(guestCount), totalChild: 0 })
+                    body: JSON.stringify({ cityId: selectedHotelCity.id, propertyId: selectedHotelCity.propertyId || null, checkIn: checkin, checkOut: checkout, totalRoom: Number(roomCount), totalAdult: Number(guestCount), totalChild: 0 })
                 });
                 const json = await response.json();
                 if (!response.ok) throw new Error(json.message || 'Pencarian hotel gagal.');
