@@ -126,7 +126,6 @@ function applyHotelBookingResult(trx, result) {
 }
 async function submitHotelBooking(trx, db) {
     if (!trx.is_hotel || trx.hotel_booking_submitted) return;
-    const { username } = hotelCredentials();
     trx.hotel_booking_submitted = true;
     trx.status = 'DIPROSES';
     trx.sn = 'Pembayaran diterima. Mengirim pemesanan hotel ke Digiflazz.';
