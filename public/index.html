@@ -203,6 +203,7 @@
                         <button onclick="switchCategory('ecourse')" id="btnCatEcourse" class="cat-pill snap-start shrink-0"><i class="fas fa-graduation-cap text-blue-500"></i> Ecourse</button>
                         <button onclick="switchCategory('template')" id="btnCatTemplate" class="cat-pill snap-start shrink-0"><i class="fas fa-file-code text-orange-400"></i> Template</button>
                         <button onclick="switchCategory('aplikasi')" id="btnCatAplikasi" class="cat-pill snap-start shrink-0"><i class="fab fa-android text-green-500"></i> Aplikasi</button>
+                        <button onclick="switchCategory('hotel')" id="btnCatHotel" class="cat-pill snap-start shrink-0"><i class="fas fa-hotel text-amber-400"></i> Hotel</button>
                     </div>
                     <div id="categoryScrollHint" class="md:hidden pointer-events-none absolute right-0 top-0 bottom-2 flex items-center pl-5 pr-1 bg-gradient-to-l from-[#0b101e] via-[#0b101e]/95 to-transparent text-blue-300 transition-opacity duration-300">
                         <i class="fas fa-chevron-right text-sm animate-pulse drop-shadow"></i>
@@ -936,7 +937,8 @@
             ebook: [],
             ecourse: [],
             template: [],
-            aplikasi: []
+            aplikasi: [],
+            hotel: []
         };
 
         let currentCategory = 'game';
@@ -964,7 +966,7 @@
             
             // Search PPOB
             let ppobFound = false;
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan'].forEach(cat => {
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'hotel'].forEach(cat => {
                 categoriesData[cat].forEach(item => {
                     if (item.name.toLowerCase().includes(query)) {
                         ppobFound = true;
@@ -1203,7 +1205,7 @@
             currentCategory = cat;
             
             // Handle Pill styling (Tlibrary style)
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi'].forEach(c => {
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'hotel'].forEach(c => {
                 const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                 if(btn) {
                     if (c === cat) {
@@ -1215,6 +1217,15 @@
             });
 
             const isDigital = ['ebook', 'ecourse', 'template', 'aplikasi'].includes(cat);
+            const emptyTitle = document.querySelector('#emptySelectionState h3');
+            const emptyDescription = document.querySelector('#emptySelectionState p');
+            if (cat === 'hotel') {
+                emptyTitle.innerText = 'Layanan Hotel';
+                emptyDescription.innerText = 'Kategori Hotel sudah disiapkan. Produk dan pilihan hotel akan muncul di sini setelah integrasi layanan Digiflazz diaktifkan.';
+            } else {
+                emptyTitle.innerText = 'Pilih Layanan Terlebih Dahulu';
+                emptyDescription.innerText = 'Silakan pilih game, pulsa, atau layanan lainnya dari menu di samping untuk mulai bertransaksi.';
+            }
             if(isDigital) {
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.remove('hidden');
@@ -1482,6 +1493,13 @@
             const items = categoriesData[currentCategory];
             if(!items) return;
             let htmlDesktop = '', htmlMobile = '';
+
+            if (items.length === 0) {
+                const emptyMessage = currentCategory === 'hotel' ? 'Layanan hotel belum tersedia' : 'Belum ada layanan di kategori ini';
+                listDesktop.innerHTML = '<li class="p-4 text-center text-xs text-textMuted">' + emptyMessage + '</li>';
+                gridMobile.innerHTML = '<div class="col-span-3 rounded-xl border border-dashed border-borderDim p-5 text-center text-xs text-textMuted"><i class="fas fa-hotel text-2xl text-amber-400 mb-2 block"></i>' + emptyMessage + '</div>';
+                return;
+            }
 
             items.forEach(item => {
                 if (filter && !item.name.toLowerCase().includes(filter.toLowerCase())) return;
