@@ -704,7 +704,7 @@ app.post('/api/checkout', async (req, res) => {
     const parameter = {
       transaction_details: { order_id: orderId, gross_amount: amount },
       item_details: itemDetails,
-      customer_details: { first_name: 'Pelanggan', last_name: 'TwidyShop', email: isDigital ? targetId.trim() : 'customer@twidyshop.my.id' }
+      customer_details: { first_name: 'Pelanggan', last_name: 'TwidyShop', email: (isDigital || isHotel) ? targetId.trim() : 'customer@twidyshop.my.id' }
     };
     const transaction = await snap.createTransaction(parameter);
     const db = readDB();
