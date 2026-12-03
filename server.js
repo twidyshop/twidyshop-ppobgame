@@ -72,11 +72,11 @@ function hotelSign(additional) {
     const { username, apiKey } = hotelCredentials();
     return crypto.createHash('md5').update(username + apiKey + additional).digest('hex');
 }
-async function hotelPost(endpoint, additional, params) {
+async function hotelPost(endpoint, additional, params, timeout = 65000) {
     const { username } = hotelCredentials();
     const response = await axios.post('https://api.digiflazz.com/v1/hotel/' + endpoint, {
         username, sign: hotelSign(additional), code: HOTEL_CODE, ...params
-    }, { headers: { 'Content-Type': 'application/json' }, timeout: 65000 });
+    }, { headers: { 'Content-Type': 'application/json' }, timeout });
     if (String(response.data?.rc) !== '00') {
         const error = new Error(response.data?.message || 'Permintaan hotel Digiflazz gagal.');
         error.rc = response.data?.rc;
@@ -138,7 +138,7 @@ async function submitHotelBooking(trx, db) {
             ref_id: trx.order_id,
             pax: trx.hotel_data.pax,
             auto_allow_price_change: false
-        });
+        }, 125000);
         applyHotelBookingResult(trx, payload);
         saveDB(db);
     } catch (error) {
