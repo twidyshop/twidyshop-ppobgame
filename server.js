@@ -541,6 +541,28 @@ app.get('/api/transactions', async (req, res) => {
         if (pendingTrx.length > 0) {
             await Promise.all(pendingTrx.map(async (trx) => {
                 try {
+                    // Booking hotel memiliki endpoint status tersendiri, bukan transaksi prabayar.
+                    if (trx.is_hotel) {
+                        if (!trx.hotel_booking_submitted || trx.hotel_recheck_data) return;
+                        const { username } = hotelCredentials();
+                        const hotelStatus = await axios.get('https://api.digiflazz.com/v1/hotel/booking/' + encodeURIComponent(trx.order_id), {
+                            params: { username, sign: hotelSign('hotel.booking' + trx.order_id), code: HOTEL_CODE },
+                            timeout: 60000
+                        });
+                        if (String(hotelStatus.data?.rc) === '00' && hotelStatus.data?.data) {
+                            const booking = hotelStatus.data.data;
+                            trx.hotel_booking = booking;
+                            trx.hotel_booking_number = booking.booking_number || trx.hotel_booking_number || '';
+                            trx.status = Number(booking.status) === 1 ? 'SUKSES' : Number(booking.status) === 2 ? 'GAGAL' : 'DIPROSES';
+                            trx.sn = Number(booking.status) === 1
+                                ? 'Booking hotel berhasil. Nomor booking: ' + (booking.booking_number || '-')
+                                : Number(booking.status) === 2
+                                    ? 'Booking hotel gagal. Hubungi admin untuk tindak lanjut pembayaran.'
+                                    : 'Booking hotel masih menunggu konfirmasi. Referensi: ' + trx.order_id;
+                            needsSave = true;
+                        }
+                        return;
+                    }
                     // Pesanan lama dari supplier yang sudah dihentikan tidak boleh dikirim ke Digiflazz.
                     if (trx.supplier !== 'digiflazz') return;
                     const user = process.env.DIGIFLAZZ_USERNAME;
