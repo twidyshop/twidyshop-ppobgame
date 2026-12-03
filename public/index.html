@@ -352,6 +352,66 @@
             </div>
         </div>
 
+            <!-- HOTEL BOOKING LAYOUT: OTA-style search experience -->
+            <section id="hotelLayout" class="hidden space-y-5 pt-2">
+                <div class="relative overflow-hidden rounded-2xl border border-borderDim bg-gradient-to-br from-[#172b49] via-[#13233b] to-[#101827] p-5 md:p-8">
+                    <div class="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-blue-500/10 blur-3xl"></div>
+                    <div class="relative max-w-2xl">
+                        <div class="mb-2 inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-blue-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[.18em] text-blue-200"><i class="fas fa-hotel"></i> TwidyStay</div>
+                        <h2 class="text-2xl font-black tracking-tight text-white md:text-4xl">Temukan penginapan untuk perjalananmu.</h2>
+                        <p class="mt-2 max-w-xl text-xs leading-relaxed text-slate-300 md:text-sm">Cari hotel dan akomodasi berdasarkan destinasi, tanggal menginap, serta jumlah tamu.</p>
+                    </div>
+                    <div class="relative mt-6 rounded-2xl border border-white/10 bg-[#0b1424]/90 p-3 shadow-2xl md:p-4">
+                        <div class="grid grid-cols-1 gap-3 md:grid-cols-12">
+                            <label class="md:col-span-12">
+                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Destinasi / Nama Hotel</span>
+                                <span class="flex items-center gap-3 rounded-xl border border-white/10 bg-[#111e32] px-3 py-3"><i class="fas fa-map-marker-alt text-blue-400"></i><input id="hotelDestination" type="text" placeholder="Mau menginap di kota mana?" class="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500"></span>
+                            </label>
+                            <label class="md:col-span-4">
+                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-in</span>
+                                <input id="hotelCheckin" type="date" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
+                            </label>
+                            <label class="md:col-span-4">
+                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-out</span>
+                                <input id="hotelCheckout" type="date" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
+                            </label>
+                            <label class="md:col-span-4">
+                                <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Tamu & Kamar</span>
+                                <select id="hotelGuests" class="w-full rounded-xl border border-white/10 bg-[#111e32] px-3 py-3 text-sm text-white outline-none">
+                                    <option value="1|1">1 Tamu · 1 Kamar</option><option value="2|1" selected>2 Tamu · 1 Kamar</option><option value="3|1">3 Tamu · 1 Kamar</option><option value="4|1">4 Tamu · 1 Kamar</option><option value="4|2">4 Tamu · 2 Kamar</option><option value="6|2">6 Tamu · 2 Kamar</option>
+                                </select>
+                            </label>
+                            <div class="md:col-span-12">
+                                <button type="button" onclick="searchHotels()" class="w-full rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-blue-950/40 transition hover:bg-blue-500"><i class="fas fa-search mr-2"></i> Cari Hotel</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <button type="button" onclick="setHotelDestination('Yogyakarta')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
+                        <div class="h-24 bg-gradient-to-br from-amber-900/70 via-orange-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-mountain text-2xl text-amber-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Yogyakarta</div><div class="text-[10px] text-textMuted">Kota budaya & wisata</div></div>
+                    </button>
+                    <button type="button" onclick="setHotelDestination('Bali')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
+                        <div class="h-24 bg-gradient-to-br from-cyan-900/70 via-teal-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-umbrella-beach text-2xl text-cyan-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Bali</div><div class="text-[10px] text-textMuted">Pantai & resort</div></div>
+                    </button>
+                    <button type="button" onclick="setHotelDestination('Jakarta')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
+                        <div class="h-24 bg-gradient-to-br from-blue-900/70 via-indigo-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-city text-2xl text-blue-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Jakarta</div><div class="text-[10px] text-textMuted">Bisnis & staycation</div></div>
+                    </button>
+                    <button type="button" onclick="setHotelDestination('Bandung')" class="group overflow-hidden rounded-xl border border-borderDim bg-bgCard text-left transition hover:border-blue-400">
+                        <div class="h-24 bg-gradient-to-br from-emerald-900/70 via-green-800/40 to-slate-800 p-3 md:h-32"><i class="fas fa-leaf text-2xl text-emerald-200/80"></i></div><div class="p-3"><div class="text-sm font-bold text-white">Bandung</div><div class="text-[10px] text-textMuted">Sejuk & kuliner</div></div>
+                    </button>
+                </div>
+                <div class="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 md:p-5">
+                    <div class="flex items-start gap-3">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-amber-300"><i class="fas fa-plug"></i></div>
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold text-white">Pencarian hotel belum terhubung</h3>
+                            <p id="hotelSearchMessage" class="mt-1 text-xs leading-relaxed text-slate-400">Tampilan pencarian sudah disiapkan. Daftar hotel, harga real-time, ketersediaan kamar, dan pemesanan baru bisa ditampilkan setelah API penyedia hotel terintegrasi. Belum ada pemesanan atau pembayaran yang akan diproses.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
         <!-- VIEW RIWAYAT -->
         <div id="view-riwayat" class="space-y-6 hidden min-h-[60vh]">
             <div class="bg-bgCard rounded-xl p-4 md:p-6 border border-borderDim max-w-5xl mx-auto space-y-6">
@@ -1217,14 +1277,12 @@
             });
 
             const isDigital = ['ebook', 'ecourse', 'template', 'aplikasi'].includes(cat);
-            const emptyTitle = document.querySelector('#emptySelectionState h3');
-            const emptyDescription = document.querySelector('#emptySelectionState p');
+            const hotelLayout = document.getElementById('hotelLayout');
+            if (hotelLayout) hotelLayout.classList.toggle('hidden', cat !== 'hotel');
             if (cat === 'hotel') {
-                emptyTitle.innerText = 'Layanan Hotel';
-                emptyDescription.innerText = 'Kategori Hotel sudah disiapkan. Produk dan pilihan hotel akan muncul di sini setelah integrasi layanan Digiflazz diaktifkan.';
-            } else {
-                emptyTitle.innerText = 'Pilih Layanan Terlebih Dahulu';
-                emptyDescription.innerText = 'Silakan pilih game, pulsa, atau layanan lainnya dari menu di samping untuk mulai bertransaksi.';
+                document.getElementById('ppobLayout').classList.add('hidden');
+                document.getElementById('digitalLayout').classList.add('hidden');
+                return;
             }
             if(isDigital) {
                 document.getElementById('ppobLayout').classList.add('hidden');
@@ -1246,6 +1304,34 @@
                     document.getElementById('emptySelectionState').classList.add('flex');
                 }
             }
+        }
+
+
+        function setHotelDestination(city) {
+            const input = document.getElementById('hotelDestination');
+            if (input) {
+                input.value = city;
+                input.focus();
+            }
+        }
+
+        function searchHotels() {
+            const destination = document.getElementById('hotelDestination').value.trim();
+            const checkin = document.getElementById('hotelCheckin').value;
+            const checkout = document.getElementById('hotelCheckout').value;
+            const guests = document.getElementById('hotelGuests').value;
+            const message = document.getElementById('hotelSearchMessage');
+            if (!destination) {
+                message.textContent = 'Masukkan kota, destinasi, atau nama hotel terlebih dahulu. Integrasi inventori hotel belum aktif, jadi pencarian belum dapat menampilkan hasil pemesanan.';
+                document.getElementById('hotelDestination').focus();
+                return;
+            }
+            if (!checkin || !checkout || checkout <= checkin) {
+                message.textContent = 'Pilih tanggal check-in dan check-out yang valid. Tanggal check-out harus setelah check-in.';
+                return;
+            }
+            const [guestCount, roomCount] = guests.split('|');
+            message.textContent = 'Pencarian disiapkan untuk ' + destination + ' · ' + checkin + ' sampai ' + checkout + ' · ' + guestCount + ' tamu · ' + roomCount + ' kamar. Katalog dan ketersediaan hotel belum dapat dimuat karena API penyedia hotel belum terhubung. Tidak ada transaksi yang dibuat.';
         }
 
         // Tlibrary Style Digital Cards Rendering
