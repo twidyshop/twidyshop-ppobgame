@@ -72,11 +72,37 @@ function hotelSign(additional) {
     const { username, apiKey } = hotelCredentials();
     return crypto.createHash('md5').update(username + apiKey + additional).digest('hex');
 }
+function hotelHttpError(error) {
+    const status = error.response?.status;
+    const data = error.response?.data;
+    const rc = data && typeof data === 'object' ? data.rc : null;
+    const upstreamMessage = data && typeof data === 'object'
+        ? (data.message || data.error || data.detail)
+        : (typeof data === 'string' && !data.trim().startsWith('<') ? data.slice(0, 180) : '');
+    let message = upstreamMessage || error.message || 'Permintaan hotel Digiflazz gagal.';
+    if (status === 403) {
+        message = 'Digiflazz menolak akses Hotel (HTTP 403). Periksa apakah fitur/API Hotel sudah diaktifkan untuk akun dan API key yang dipakai, serta apakah IP server sudah diizinkan Digiflazz.';
+    } else if (status) {
+        message = upstreamMessage
+            ? 'Digiflazz Hotel HTTP ' + status + ': ' + upstreamMessage
+            : 'Digiflazz Hotel mengembalikan HTTP ' + status + '.';
+    }
+    const wrapped = new Error(message);
+    wrapped.httpStatus = status || null;
+    wrapped.rc = rc || null;
+    wrapped.responseData = data || null;
+    return wrapped;
+}
 async function hotelPost(endpoint, additional, params, timeout = 65000) {
     const { username } = hotelCredentials();
-    const response = await axios.post('https://api.digiflazz.com/v1/hotel/' + endpoint, {
-        username, sign: hotelSign(additional), code: HOTEL_CODE, ...params
-    }, { headers: { 'Content-Type': 'application/json' }, timeout });
+    let response;
+    try {
+        response = await axios.post('https://api.digiflazz.com/v1/hotel/' + endpoint, {
+            username, sign: hotelSign(additional), code: HOTEL_CODE, ...params
+        }, { headers: { 'Content-Type': 'application/json' }, timeout });
+    } catch (error) {
+        throw hotelHttpError(error);
+    }
     if (String(response.data?.rc) !== '00') {
         const error = new Error(response.data?.message || 'Permintaan hotel Digiflazz gagal.');
         error.rc = response.data?.rc;
@@ -87,9 +113,14 @@ async function hotelPost(endpoint, additional, params, timeout = 65000) {
 }
 async function hotelGet(endpoint, additional) {
     const { username } = hotelCredentials();
-    const response = await axios.get('https://api.digiflazz.com/v1/hotel/' + endpoint, {
-        params: { username, sign: hotelSign(additional), code: HOTEL_CODE }, timeout: 65000
-    });
+    let response;
+    try {
+        response = await axios.get('https://api.digiflazz.com/v1/hotel/' + endpoint, {
+            params: { username, sign: hotelSign(additional), code: HOTEL_CODE }, timeout: 65000
+        });
+    } catch (error) {
+        throw hotelHttpError(error);
+    }
     if (String(response.data?.rc) !== '00') {
         const error = new Error(response.data?.message || 'Permintaan hotel Digiflazz gagal.');
         error.rc = response.data?.rc;
