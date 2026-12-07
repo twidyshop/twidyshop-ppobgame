@@ -482,7 +482,7 @@
                 <button onclick="adminLogin()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg transition text-sm">Masuk Dashboard</button>
             </div>
 
-            <div id="adminDashboardBox" class="bg-bgCard rounded-xl p-6 border border-borderDim max-w-4xl mx-auto space-y-6 hidden">
+            <div id="adminDashboardBox" class="bg-bgCard rounded-xl p-6 border border-borderDim max-w-7xl mx-auto space-y-6 hidden">
                 <div class="flex justify-between items-center pb-4 border-b border-borderDim">
                     <h2 class="text-xl font-bold text-white"><i class="fas fa-cogs text-blue-500"></i> Kelola Produk Digital & Backup</h2>
                     <div class="flex gap-2">
@@ -543,7 +543,7 @@
                             <button onclick="bulkDeleteDigitalProducts()" class="bg-red-700 hover:bg-red-600 text-white px-3 py-2 rounded text-xs"><i class="fas fa-trash"></i> Hapus Terpilih</button>
                         </div>
                     </div>
-                    <div id="adminProductList" class="space-y-2"></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-[1fr_190px] gap-2 mb-3"><input id="adminProductSearch" type="search" oninput="renderAdminProductList()" placeholder="Cari nama, deskripsi, atau link produk..." class="w-full bg-bgInput p-3 rounded-xl border border-borderDim text-xs text-white outline-none focus:border-blue-500"><select id="adminProductCategoryFilter" onchange="renderAdminProductList()" class="w-full bg-bgInput p-3 rounded-xl border border-borderDim text-xs text-white"><option value="">Semua kategori</option><option value="ebook">Ebook</option><option value="ecourse">Ecourse</option><option value="template">Template</option><option value="aplikasi">Aplikasi</option></select></div><div id="adminProductResultCount" class="text-[11px] text-textMuted mb-2"></div><div id="adminProductList" class="space-y-2"></div>
                 </div>
 
                 <div class="bg-bgInput p-4 rounded-xl border border-borderDim space-y-4 mt-6">
@@ -2061,33 +2061,23 @@
                 const res = await fetch('/api/admin/products', { headers: { 'Authorization': 'Bearer ' + adminToken } });
                 if (!res.ok) throw new Error('Sesi admin tidak valid. Silakan login ulang.');
                 const json = await res.json();
-                const list = json.data || [];
-                allDigitalProducts = list;
-                const container = document.getElementById('adminProductList');
-
-                document.getElementById('adminProductCount').textContent = list.length;
-                if(list.length === 0) {
-                    container.innerHTML = '<div class="text-xs text-textMuted py-4 text-center">Belum ada produk digital tersimpan.</div>';
-                    return;
-                }
-                container.innerHTML = list.map(p => `
-                    <div class="bg-bgInput p-3 rounded-lg border border-borderDim flex items-center text-xs gap-3">
-                        <input type="checkbox" class="digital-product-check accent-blue-500 w-4 h-4" value="${String(p.id).replace(/"/g,'&quot;')}" aria-label="Pilih produk">
-                        <img src="${p.image || ''}" class="w-10 h-10 rounded object-cover border border-borderDim" onerror="this.style.display='none'">
-                        <div class="flex-1 min-w-0">
-                            <div class="font-bold text-white uppercase text-[10px] text-blue-400">[${p.category}] ${p.name}</div>
-                            <div class="text-textMuted">Rp ${Number(p.price || 0).toLocaleString('id-ID')}</div>
-                            <div class="text-textMuted truncate" title="${String(p.description || '').replace(/"/g,'&quot;')}">${p.description ? 'Deskripsi: ' + escapeHtml(p.description) : '<span class="text-amber-400">Deskripsi kosong</span>'}</div>
-                            <div class="text-textMuted truncate">Link: <a href="${p.downloadUrl}" target="_blank" rel="noopener" class="underline text-blue-300">${p.downloadUrl}</a></div>
-                        </div>
-                        <div class="flex gap-2">
-                            <button onclick="openEditDigitalModal('${p.id}')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-2.5 py-1 rounded transition"><i class="fas fa-edit"></i></button>
-                            <button onclick="deleteDigitalProduct('${p.id}')" class="bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white px-2.5 py-1 rounded transition"><i class="fas fa-trash"></i></button>
-                        </div>
-                    </div>`).join('');
+                allDigitalProducts = json.data || [];
+                document.getElementById('adminProductCount').textContent = allDigitalProducts.length;
+                renderAdminProductList();
             } catch(e) { console.error(e); }
         }
 
+        function renderAdminProductList() {
+            const container = document.getElementById('adminProductList');
+            if (!container) return;
+            const query = (document.getElementById('adminProductSearch')?.value || '').trim().toLowerCase();
+            const category = document.getElementById('adminProductCategoryFilter')?.value || '';
+            const list = allDigitalProducts.filter(p => (!query || [p.name,p.description,p.downloadUrl,p.category].join(' ').toLowerCase().includes(query)) && (!category || p.category === category));
+            const count = document.getElementById('adminProductResultCount');
+            if (count) count.textContent = 'Menampilkan ' + list.length + ' dari ' + allDigitalProducts.length + ' produk';
+            if (!allDigitalProducts.length || !list.length) { container.innerHTML = '<div class="text-xs text-textMuted py-6 text-center">' + (allDigitalProducts.length ? 'Produk tidak ditemukan.' : 'Belum ada produk digital tersimpan.') + '</div>'; return; }
+            container.innerHTML = list.map(p => '<div class="bg-bgInput p-3 rounded-xl border border-borderDim flex items-center text-xs gap-3 hover:border-blue-500/50 transition"><input type="checkbox" class="digital-product-check accent-blue-500 w-4 h-4" value="' + escapeHtml(p.id) + '" aria-label="Pilih produk"><img src="' + escapeHtml(p.image || '') + '" class="w-12 h-12 rounded-lg object-cover border border-borderDim" onerror="this.style.display=\'none\'"><div class="flex-1 min-w-0"><div class="font-bold text-white text-xs">' + escapeHtml(p.name || '(Tanpa nama)') + '</div><div class="text-[10px] uppercase text-blue-400">' + escapeHtml(p.category || '') + '</div><div class="text-textMuted">Rp ' + Number(p.price || 0).toLocaleString('id-ID') + '</div><div class="text-textMuted truncate" title="' + escapeHtml(p.description || '') + '">' + (p.description ? 'Deskripsi: ' + escapeHtml(p.description) : '<span class="text-amber-400">Deskripsi kosong</span>') + '</div><div class="text-textMuted truncate">Link: <a href="' + escapeHtml(p.downloadUrl || '#') + '" target="_blank" rel="noopener" class="underline text-blue-300">' + escapeHtml(p.downloadUrl || '-') + '</a></div></div><div class="flex gap-2"><button onclick="openEditDigitalModal(\'' + String(p.id).replace(/'/g, '\\u0027') + '\')" class="bg-blue-600/20 text-blue-400 px-3 py-2 rounded-lg"><i class="fas fa-edit"></i></button><button onclick="deleteDigitalProduct(\'' + String(p.id).replace(/'/g, '\\u0027') + '\')" class="bg-red-600/20 text-red-400 px-3 py-2 rounded-lg"><i class="fas fa-trash"></i></button></div></div>').join('');
+        }
         async function addNewDigitalProduct() {
             const category = document.getElementById('newCat').value;
             const name = document.getElementById('newName').value.trim();
