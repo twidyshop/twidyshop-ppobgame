@@ -222,6 +222,42 @@ app.post('/api/admin/products/bulk', requireAdmin, (req, res) => {
     res.json({ success: true, message: `Berhasil mengimpor ${products.length} produk secara masal!` });
 });
 
+app.post('/api/admin/products/bulk-delete', requireAdmin, (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    if (!ids.length || ids.length > 1000) return res.status(400).json({ success:false, message:'Daftar produk tidak valid.' });
+    const idSet = new Set(ids);
+    const products = readDigitalDB();
+    const remaining = products.filter(p => !idSet.has(String(p.id)));
+    const deleted = products.length - remaining.length;
+    saveDigitalDB(remaining);
+    res.json({ success:true, message:`Berhasil menghapus ${deleted} produk.` });
+});
+
+app.post('/api/admin/products/bulk-update', requireAdmin, (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    const updates = req.body?.updates || {};
+    if (!ids.length || ids.length > 1000) return res.status(400).json({ success:false, message:'Daftar produk tidak valid.' });
+    if (updates.category !== undefined && !['ebook','ecourse','template','aplikasi'].includes(String(updates.category).toLowerCase())) return res.status(400).json({ success:false, message:'Kategori tidak valid.' });
+    if (updates.description !== undefined && typeof updates.description !== 'string') return res.status(400).json({ success:false, message:'Deskripsi tidak valid.' });
+    if (updates.pricePercent !== undefined && (!Number.isFinite(Number(updates.pricePercent)) || Number(updates.pricePercent) <= -100 || Number(updates.pricePercent) > 1000)) return res.status(400).json({ success:false, message:'Persentase harga tidak valid.' });
+    const idSet = new Set(ids);
+    const products = readDigitalDB();
+    let updated = 0;
+    products.forEach(p => {
+        if (!idSet.has(String(p.id))) return;
+        if (updates.category !== undefined) p.category = String(updates.category).toLowerCase();
+        if (updates.description !== undefined) p.description = updates.description;
+        if (updates.pricePercent !== undefined) {
+            const nextPrice = Math.round(Number(p.price) * (1 + Number(updates.pricePercent) / 100));
+            if (!Number.isSafeInteger(nextPrice) || nextPrice <= 0) return;
+            p.price = nextPrice;
+        }
+        updated++;
+    });
+    saveDigitalDB(products);
+    res.json({ success:true, message:`Berhasil memperbarui ${updated} produk.` });
+});
+
 app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
     const { id } = req.params;
     const { category, name, price, description, downloadUrl, image } = req.body;
