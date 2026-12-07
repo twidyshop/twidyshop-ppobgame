@@ -59,7 +59,7 @@
             }
         }
     </script>
-    <style>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>\n    <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         body { font-family: 'Inter', sans-serif; background-color: #0b101e; color: #ffffff; scroll-behavior: smooth; }
         .nominal-radio:checked + div { border-color: #3b82f6; background-color: rgba(59, 130, 246, 0.15); }
@@ -527,8 +527,9 @@
                 </div>
 
                 <div class="bg-bgInput p-4 rounded-xl border border-borderDim space-y-3">
-                    <h3 class="font-bold text-sm text-white"><i class="fas fa-file-upload text-green-400"></i> Upload Masal (Restore / Impor File Backup JSON)</h3>
-                    <input type="file" id="bulkFile" accept=".json" class="w-full text-xs text-textMuted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer" />
+                    <h3 class="font-bold text-sm text-white"><i class="fas fa-file-excel text-green-400"></i> Upload Masal Produk (Excel / JSON)</h3>
+                    <p class="text-[11px] text-textMuted">Gunakan template Excel TwidyShop. Kolom wajib: category, name, price, downloadUrl. Sheet pertama akan dibaca.</p>
+                    <input type="file" id="bulkFile" accept=".xlsx,.xls,.csv,.json" class="w-full text-xs text-textMuted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer" />
                     <button onclick="uploadBulkProducts()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2 rounded-lg text-xs transition"><i class="fas fa-upload"></i> Proses Upload Masal</button>
                 </div>
 
@@ -2171,26 +2172,57 @@
                 });
         }
 
-        function uploadBulkProducts() {
+        async function uploadBulkProducts() {
             const fileInput = document.getElementById('bulkFile');
-            if(fileInput.files.length === 0) { alert('Pilih file JSON backup terlebih dahulu!'); return; }
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) { alert('Pilih file Excel atau JSON terlebih dahulu!'); return; }
 
-            const reader = new FileReader();
-            reader.onload = async function(e) {
-                try {
-                    const products = JSON.parse(e.target.result);
-                    const res = await fetch('/api/admin/products/bulk', {
-                        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (sessionStorage.getItem('twidyAdminToken') || '') },
-                        body: JSON.stringify({ products })
-                    });
-                    const data = await res.json();
-                    if(data.success) {
-                        alert(data.message);
-                        fetchDigitalProducts().then(() => { loadAdminProducts(); if(['ebook','ecourse','template','aplikasi'].includes(currentCategory)) renderDigitalCards(currentCategory); });
-                    } else { alert(data.message); }
-                } catch(err) { alert('Format file JSON tidak valid!'); }
-            };
-            reader.readAsText(fileInput.files[0]);
+            try {
+                let products = [];
+                const ext = file.name.split('.').pop().toLowerCase();
+
+                if (ext === 'json') {
+                    products = JSON.parse(await file.text());
+                } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
+                    if (typeof XLSX === 'undefined') throw new Error('Library pembaca Excel belum termuat. Muat ulang halaman lalu coba lagi.');
+                    const buffer = await file.arrayBuffer();
+                    const workbook = XLSX.read(buffer, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    if (!firstSheet) throw new Error('Sheet pertama tidak ditemukan.');
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: false });
+                    const normalize = value => String(value || '').trim().toLowerCase().replace(/[\\s_-]+/g, '');
+                    products = rows.map((row, index) => {
+                        const mapped = {};
+                        Object.entries(row).forEach(([key, value]) => { mapped[normalize(key)] = value; });
+                        return {
+                            category: String(mapped.category || '').trim().toLowerCase(),
+                            name: String(mapped.name || '').trim(),
+                            price: Number(String(mapped.price || '').replace(/[^0-9.-]/g, '')),
+                            description: String(mapped.description || '').trim(),
+                            downloadUrl: String(mapped.downloadurl || '').trim(),
+                            image: String(mapped.image || '').trim()
+                        };
+                    }).filter(product => product.name || product.category || product.downloadUrl);
+                    const allowedCategories = ['ebook', 'ecourse', 'template', 'aplikasi'];
+                    const invalid = products.findIndex(p => !allowedCategories.includes(p.category) || !p.name || !Number.isSafeInteger(p.price) || p.price <= 0 || !p.downloadUrl || p.downloadUrl === '#');
+                    if (invalid !== -1) throw new Error('Baris produk ke-' + (invalid + 2) + ' tidak valid. Periksa category, name, price, dan downloadUrl.');
+                }
+
+                if (!Array.isArray(products) || products.length === 0) throw new Error('Tidak ada data produk yang bisa diimpor.');
+                const res = await fetch('/api/admin/products/bulk', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (sessionStorage.getItem('twidyAdminToken') || '') },
+                    body: JSON.stringify({ products })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert(data.message);
+                    fileInput.value = '';
+                    fetchDigitalProducts().then(() => { loadAdminProducts(); if(['ebook','ecourse','template','aplikasi'].includes(currentCategory)) renderDigitalCards(currentCategory); });
+                } else { alert(data.message || 'Gagal mengimpor produk.'); }
+            } catch (err) {
+                alert('Gagal membaca file: ' + err.message);
+            }
         }
 
         async function deleteDigitalProduct(id) {
