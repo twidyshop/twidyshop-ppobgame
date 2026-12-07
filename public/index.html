@@ -2181,6 +2181,15 @@
                 });
         }
 
+        (function initBulkDrop(){
+            const zone=document.getElementById('bulkDropZone');
+            const input=document.getElementById('bulkFile');
+            if(!zone||!input)return;
+            input.addEventListener('change',()=>{document.getElementById('bulkFileName').textContent=input.files[0]?.name||'Belum ada file dipilih';});
+            ['dragenter','dragover'].forEach(type=>zone.addEventListener(type,event=>{event.preventDefault();zone.classList.add('border-blue-300','bg-blue-500/10');}));
+            ['dragleave','drop'].forEach(type=>zone.addEventListener(type,event=>{event.preventDefault();zone.classList.remove('border-blue-300','bg-blue-500/10');}));
+            zone.addEventListener('drop',event=>{const file=event.dataTransfer.files[0];if(!file)return;const ext=file.name.split('.').pop().toLowerCase();if(!['xlsx','xls','csv','json'].includes(ext)){alert('Format file harus Excel, CSV, atau JSON.');return;}const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;document.getElementById('bulkFileName').textContent=file.name;});
+        })();
         async function uploadBulkProducts() {
             const fileInput = document.getElementById('bulkFile');
             const file = fileInput.files && fileInput.files[0];
