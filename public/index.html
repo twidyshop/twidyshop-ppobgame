@@ -528,13 +528,20 @@
 
                 <div class="bg-bgInput p-4 rounded-xl border border-borderDim space-y-3">
                     <h3 class="font-bold text-sm text-white"><i class="fas fa-file-excel text-green-400"></i> Upload Masal Produk (Excel / JSON)</h3>
-                    <p class="text-[11px] text-textMuted">Gunakan template Excel TwidyShop. Kolom wajib: category, name, price, downloadUrl. Sheet pertama akan dibaca.</p>
+                    <p class="text-[11px] text-textMuted">Kolom: category, name, price, description/deskripsi, downloadUrl, image. Header Indonesia maupun Inggris didukung. Deskripsi boleh kosong.</p>
                     <input type="file" id="bulkFile" accept=".xlsx,.xls,.csv,.json" class="w-full text-xs text-textMuted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer" />
                     <button onclick="uploadBulkProducts()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2 rounded-lg text-xs transition"><i class="fas fa-upload"></i> Proses Upload Masal</button>
                 </div>
 
                 <div>
-                    <h3 class="font-bold text-sm text-white mb-3">Daftar Produk Digital Aktif</h3>
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+                        <h3 class="font-bold text-sm text-white">Daftar Produk Digital Aktif (<span id="adminProductCount">0</span>)</h3>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="toggleSelectAllDigital()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded text-xs">Pilih Semua</button>
+                            <button onclick="bulkEditDigitalProducts()" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded text-xs"><i class="fas fa-edit"></i> Edit Massal</button>
+                            <button onclick="bulkDeleteDigitalProducts()" class="bg-red-700 hover:bg-red-600 text-white px-3 py-2 rounded text-xs"><i class="fas fa-trash"></i> Hapus Terpilih</button>
+                        </div>
+                    </div>
                     <div id="adminProductList" class="space-y-2"></div>
                 </div>
 
@@ -2057,24 +2064,26 @@
                 allDigitalProducts = list;
                 const container = document.getElementById('adminProductList');
 
+                document.getElementById('adminProductCount').textContent = list.length;
                 if(list.length === 0) {
                     container.innerHTML = '<div class="text-xs text-textMuted py-4 text-center">Belum ada produk digital tersimpan.</div>';
                     return;
                 }
-
                 container.innerHTML = list.map(p => `
-                    <div class="bg-bgInput p-3 rounded-lg border border-borderDim flex justify-between items-center text-xs gap-3">
-                        <img src="${p.image}" class="w-10 h-10 rounded object-cover border border-borderDim" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'40\' height=\'40\'><rect width=\'100%\' height=\'100%\' fill=\'%23131b2f\'/><text x=\'50%\' y=\'50%\' fill=\'%238b94a5\' font-family=\'sans-serif\' font-size=\'8\' dominant-baseline=\'middle\' text-anchor=\'middle\'>Logo</text></svg>'">
+                    <div class="bg-bgInput p-3 rounded-lg border border-borderDim flex items-center text-xs gap-3">
+                        <input type="checkbox" class="digital-product-check accent-blue-500 w-4 h-4" value="${String(p.id).replace(/"/g,'&quot;')}" aria-label="Pilih produk">
+                        <img src="${p.image || ''}" class="w-10 h-10 rounded object-cover border border-borderDim" onerror="this.style.display='none'">
                         <div class="flex-1 min-w-0">
                             <div class="font-bold text-white uppercase text-[10px] text-blue-400">[${p.category}] ${p.name}</div>
-                            <div class="text-textMuted truncate">Rp ${p.price.toLocaleString('id-ID')} • Link: <a href="${p.downloadUrl}" target="_blank" class="underline text-blue-300">${p.downloadUrl}</a></div>
+                            <div class="text-textMuted">Rp ${Number(p.price || 0).toLocaleString('id-ID')}</div>
+                            <div class="text-textMuted truncate" title="${String(p.description || '').replace(/"/g,'&quot;')}">${p.description ? 'Deskripsi: ' + escapeHtml(p.description) : '<span class="text-amber-400">Deskripsi kosong</span>'}</div>
+                            <div class="text-textMuted truncate">Link: <a href="${p.downloadUrl}" target="_blank" rel="noopener" class="underline text-blue-300">${p.downloadUrl}</a></div>
                         </div>
                         <div class="flex gap-2">
                             <button onclick="openEditDigitalModal('${p.id}')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-2.5 py-1 rounded transition"><i class="fas fa-edit"></i></button>
                             <button onclick="deleteDigitalProduct('${p.id}')" class="bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white px-2.5 py-1 rounded transition"><i class="fas fa-trash"></i></button>
                         </div>
-                    </div>
-                `).join('');
+                    </div>`).join('');
             } catch(e) { console.error(e); }
         }
 
@@ -2189,18 +2198,21 @@
                     const workbook = XLSX.read(buffer, { type: 'array' });
                     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
                     if (!firstSheet) throw new Error('Sheet pertama tidak ditemukan.');
-                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: false });
-                    const normalize = value => String(value || '').trim().toLowerCase().replace(/[\\s_-]+/g, '');
-                    products = rows.map((row, index) => {
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: true });
+                    const normalize = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const pick = (obj, keys) => { for (const key of keys) if (obj[key] !== undefined && obj[key] !== '') return obj[key]; return ''; };
+                    products = rows.map(row => {
                         const mapped = {};
                         Object.entries(row).forEach(([key, value]) => { mapped[normalize(key)] = value; });
+                        const rawPrice = pick(mapped, ['price','harga']);
+                        const priceText = typeof rawPrice === 'number' ? rawPrice : String(rawPrice || '').replace(/[^0-9]/g, '');
                         return {
-                            category: String(mapped.category || '').trim().toLowerCase(),
-                            name: String(mapped.name || '').trim(),
-                            price: Number(String(mapped.price || '').replace(/[^0-9.-]/g, '')),
-                            description: String(mapped.description || '').trim(),
-                            downloadUrl: String(mapped.downloadurl || '').trim(),
-                            image: String(mapped.image || '').trim()
+                            category: String(pick(mapped, ['category','kategori']) || '').trim().toLowerCase(),
+                            name: String(pick(mapped, ['name','nama','namaproduk','judul']) || '').trim(),
+                            price: Number(priceText),
+                            description: String(pick(mapped, ['description','deskripsi','deskripsiproduk','keterangan']) || ''),
+                            downloadUrl: String(pick(mapped, ['downloadurl','linkdownload','url','tautan']) || '').trim(),
+                            image: String(pick(mapped, ['image','gambar','imageurl','urlgambar']) || '').trim()
                         };
                     }).filter(product => product.name || product.category || product.downloadUrl);
                     const allowedCategories = ['ebook', 'ecourse', 'template', 'aplikasi'];
@@ -2223,6 +2235,59 @@
             } catch (err) {
                 alert('Gagal membaca file: ' + err.message);
             }
+        }
+
+        function escapeHtml(value) {
+            return String(value || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        }
+        function getSelectedDigitalIds() {
+            return Array.from(document.querySelectorAll('.digital-product-check:checked')).map(el => el.value);
+        }
+        function toggleSelectAllDigital() {
+            const checks = Array.from(document.querySelectorAll('.digital-product-check'));
+            const select = checks.some(el => !el.checked);
+            checks.forEach(el => el.checked = select);
+        }
+        async function bulkDeleteDigitalProducts() {
+            const ids = getSelectedDigitalIds();
+            if (!ids.length) return alert('Pilih minimal satu produk terlebih dahulu.');
+            if (!confirm('Hapus ' + ids.length + ' produk terpilih? Tindakan ini tidak bisa dibatalkan.')) return;
+            const res = await fetch('/api/admin/products/bulk-delete', {
+                method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+(sessionStorage.getItem('twidyAdminToken')||'')},
+                body:JSON.stringify({ids})
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) return alert(data.message || 'Gagal menghapus produk.');
+            alert(data.message);
+            await fetchDigitalProducts(); await loadAdminProducts();
+        }
+        async function bulkEditDigitalProducts() {
+            const ids = getSelectedDigitalIds();
+            if (!ids.length) return alert('Pilih minimal satu produk terlebih dahulu.');
+            const category = prompt('Kategori baru (ebook/ecourse/template/aplikasi). Kosong = tidak diubah:') || '';
+            const description = prompt('Deskripsi baru untuk semua produk terpilih. Kosong = tidak diubah:');
+            const pricePercentText = prompt('Ubah harga dalam persen (contoh 10 atau -10). Kosong = tidak diubah:') || '';
+            const updates = {};
+            if (category.trim()) {
+                if (!['ebook','ecourse','template','aplikasi'].includes(category.trim().toLowerCase())) return alert('Kategori tidak valid.');
+                updates.category = category.trim().toLowerCase();
+            }
+            if (description !== null && description.trim() !== '') updates.description = description.trim();
+            if (pricePercentText.trim()) {
+                const percent = Number(pricePercentText);
+                if (!Number.isFinite(percent) || percent <= -100 || percent > 1000) return alert('Persentase harga tidak valid.');
+                updates.pricePercent = percent;
+            }
+            if (!Object.keys(updates).length) return alert('Tidak ada perubahan yang dimasukkan.');
+            if (!confirm('Terapkan perubahan ke ' + ids.length + ' produk terpilih?')) return;
+            const res = await fetch('/api/admin/products/bulk-update', {
+                method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+(sessionStorage.getItem('twidyAdminToken')||'')},
+                body:JSON.stringify({ids,updates})
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) return alert(data.message || 'Gagal mengedit produk.');
+            alert(data.message);
+            await fetchDigitalProducts(); await loadAdminProducts();
         }
 
         async function deleteDigitalProduct(id) {
