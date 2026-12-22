@@ -1058,7 +1058,7 @@
             });
 
             fetchProductsWithTimeout(8000);
-            loadMidtransConfig();
+            loadMidtransConfig().catch(() => {});
         }
 
         function generateSlug(text) {
@@ -1160,24 +1160,16 @@
                     const data = await res.json();
                     if (!data.clientKey) throw new Error('Client Key Midtrans belum tersedia.');
 
-                    let script = document.querySelector('script[data-twidy-midtrans="true"]');
-                    if (!script) {
-                        script = document.createElement('script');
+                    if (!(window.snap && typeof window.snap.pay === 'function')) {
+                        const script = document.createElement('script');
                         script.src = 'https://app.midtrans.com/snap/snap.js';
                         script.setAttribute('data-client-key', data.clientKey);
                         script.setAttribute('data-twidy-midtrans', 'true');
                         script.async = true;
-                        document.head.appendChild(script);
-                    }
-
-                    if (!(window.snap && typeof window.snap.pay === 'function')) {
                         await new Promise((resolve, reject) => {
-                            const onLoad = () => resolve();
-                            const onError = () => reject(new Error('Gagal memuat layanan pembayaran Midtrans.'));
-                            script.addEventListener('load', onLoad, { once: true });
-                            script.addEventListener('error', onError, { once: true });
-                            // Jika script sudah selesai dimuat sebelum listener terpasang.
-                            if (window.snap && typeof window.snap.pay === 'function') resolve();
+                            script.onload = resolve;
+                            script.onerror = () => reject(new Error('Gagal memuat layanan pembayaran Midtrans.'));
+                            document.head.appendChild(script);
                         });
                     }
 
@@ -1514,7 +1506,7 @@
                         }
                     });
                 } else {
-                    alert('Gagal membuat transaksi: ' + (data.error || 'Kesalahan server.'));
+                    alert('Gagal membuat transaksi: ' + (data.error || data.message || 'Kesalahan server.'));
                 }
             } catch (e) {
                 alert('Kesalahan jaringan.');
