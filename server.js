@@ -301,19 +301,17 @@ app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
     res.json({ success: true, message: 'Produk berhasil dihapus!' });
 });
 
-// --- KATALOG PRODUK: DIGIFLAZZ SAJA ---
-app.get('/api/products', async (req, res) => {
-    try {
-        const now = Date.now();
-        if (cachedProducts && (now - cacheTimestamp <= CACHE_DURATION)) {
-            return res.json({ data: cachedProducts });
-        }
+// Ambil pricelist dengan cache bersama agar checkout dan katalog selalu memakai sumber harga yang sama.
+let productsRefreshPromise = null;
+async function refreshDigiflazzProducts(force = false) {
+    const now = Date.now();
+    if (!force && cachedProducts && (now - cacheTimestamp <= CACHE_DURATION)) return cachedProducts;
+    if (productsRefreshPromise) return productsRefreshPromise;
 
+    productsRefreshPromise = (async () => {
         const user = process.env.DIGIFLAZZ_USERNAME;
         const key = process.env.DIGIFLAZZ_API_KEY;
-        if (!user || !key) {
-            return res.status(503).json({ message: 'Kredensial Digiflazz belum dikonfigurasi di server.' });
-        }
+        if (!user || !key) throw new Error('Kredensial Digiflazz belum dikonfigurasi di server.');
 
         const sign = crypto.createHash('md5').update(user + key + 'pricelist').digest('hex');
         const digiRes = await axios.post('https://api.digiflazz.com/v1/price-list', {
@@ -330,8 +328,23 @@ app.get('/api/products', async (req, res) => {
             price: calculateMargin(p.price)
         })).filter(p => p.price > 0 && p.product_name && p.buyer_sku_code);
 
+        if (!products.length) throw new Error('Digiflazz mengembalikan daftar produk kosong.');
         cachedProducts = products;
-        cacheTimestamp = now;
+        cacheTimestamp = Date.now();
+        return products;
+    })();
+
+    try {
+        return await productsRefreshPromise;
+    } finally {
+        productsRefreshPromise = null;
+    }
+}
+
+// --- KATALOG PRODUK: DIGIFLAZZ SAJA ---
+app.get('/api/products', async (req, res) => {
+    try {
+        const products = await refreshDigiflazzProducts();
         return res.json({ data: products });
     } catch (err) {
         console.error('[Digiflazz] Gagal memuat pricelist:', err.message);
@@ -515,8 +528,15 @@ app.post('/api/checkout', async (req, res) => {
       const requestedCode = String(body.productCode || '');
       const requestedSupplier = String(body.supplier || 'digiflazz');
       if (!requestedCode || requestedSupplier !== 'digiflazz') return res.status(400).json({ message: 'Produk atau supplier tidak valid.' });
-      if (!cachedProducts || Date.now() - cacheTimestamp > CACHE_DURATION) return res.status(503).json({ message: 'Daftar harga sedang diperbarui. Muat ulang halaman sebelum checkout.' });
-      const product = cachedProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === requestedSupplier && p.buyer_product_status !== false);
+      // Refresh otomatis saat cache kedaluwarsa; pelanggan tidak perlu memuat ulang halaman.
+      let checkoutProducts;
+      try {
+        checkoutProducts = await refreshDigiflazzProducts();
+      } catch (refreshError) {
+        console.error('[Checkout] Gagal memperbarui pricelist Digiflazz:', refreshError.message);
+        return res.status(503).json({ message: 'Harga produk sedang tidak dapat diperbarui. Silakan coba lagi beberapa saat.' });
+      }
+      const product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === requestedSupplier && p.buyer_product_status !== false);
       if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       if (body.customNominal !== undefined && body.customNominal !== null && body.customNominal !== '') {
         const nominal = Number(body.customNominal);
