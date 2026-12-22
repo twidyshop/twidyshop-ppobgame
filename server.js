@@ -207,7 +207,7 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
         category: category.toLowerCase(),
         name,
         price: parseInt(price),
-        costPrice: Number.isSafeInteger(Number(req.body.costPrice)) && Number(req.body.costPrice) >= 0 ? Number(req.body.costPrice) : null,
+        costPrice: req.body.costPrice !== null && req.body.costPrice !== undefined && req.body.costPrice !== '' && Number.isSafeInteger(Number(req.body.costPrice)) && Number(req.body.costPrice) >= 0 ? Number(req.body.costPrice) : null,
         description: description || 'Produk digital siap download',
         downloadUrl,
         image: image && image.trim() !== '' ? image : 'https://via.placeholder.com/150?text=TwidyShop',
@@ -230,7 +230,7 @@ app.post('/api/admin/products/bulk', requireAdmin, (req, res) => {
             category: (p.category || 'ebook').toLowerCase(),
             name: p.name || 'Produk Tanpa Nama',
             price: parseInt(p.price || 0),
-            costPrice: Number.isSafeInteger(Number(p.costPrice)) && Number(p.costPrice) >= 0 ? Number(p.costPrice) : null,
+            costPrice: p.costPrice !== null && p.costPrice !== undefined && p.costPrice !== '' && Number.isSafeInteger(Number(p.costPrice)) && Number(p.costPrice) >= 0 ? Number(p.costPrice) : null,
             description: p.description || '',
             downloadUrl: p.downloadUrl || '#',
             image: p.image || 'https://via.placeholder.com/150?text=TwidyShop',
@@ -520,7 +520,7 @@ app.post('/api/checkout', async (req, res) => {
       for (const requested of cartItems) {
         const item = catalog.find(p => p.id && String(p.id) === String(requested && requested.id));
         if (!item || !Number.isSafeInteger(Number(item.price)) || Number(item.price) <= 0 || !item.downloadUrl || item.downloadUrl === '#') return res.status(400).json({ message: 'Ada produk digital yang sudah tidak tersedia. Muat ulang halaman dan coba lagi.' });
-        authoritativeItems.push({ id: item.id, name: item.name, price: Number(item.price), costPrice: Number.isSafeInteger(Number(item.costPrice)) && Number(item.costPrice) >= 0 ? Number(item.costPrice) : null, downloadUrl: item.downloadUrl });
+        authoritativeItems.push({ id: item.id, name: item.name, price: Number(item.price), costPrice: item.costPrice !== null && item.costPrice !== undefined && item.costPrice !== '' && Number.isSafeInteger(Number(item.costPrice)) && Number(item.costPrice) >= 0 ? Number(item.costPrice) : null, downloadUrl: item.downloadUrl });
       }
       amount = authoritativeItems.reduce((sum, item) => sum + item.price, 0);
       finalCostPrice = authoritativeItems.every(item => item.costPrice !== null) ? authoritativeItems.reduce((sum, item) => sum + item.costPrice, 0) : null;
@@ -611,7 +611,7 @@ app.post('/api/checkout', async (req, res) => {
     const db = readDB();
     db.push({
       order_id: orderId, target_id: fullTarget, product_code: finalProductCode, product_name: originalProductName,
-      amount, cost_price: Number.isSafeInteger(Number(finalCostPrice)) && Number(finalCostPrice) >= 0 ? Number(finalCostPrice) : null, status: 'UNPAID', supplier: finalSupplier,
+      amount, cost_price: finalCostPrice !== null && finalCostPrice !== undefined && Number.isSafeInteger(Number(finalCostPrice)) && Number(finalCostPrice) >= 0 ? Number(finalCostPrice) : null, status: 'UNPAID', supplier: finalSupplier,
       sn: isDigital ? 'Menunggu Pembayaran (tautan hanya tersedia setelah lunas).' : '-',
       is_digital: isDigital === true, is_pasca: isPasca === true, download_url: '', cart_items: finalCartItems,
       payment_type: directQrisEnabled ? 'qris' : 'snap',
