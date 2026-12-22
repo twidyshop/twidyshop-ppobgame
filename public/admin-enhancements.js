@@ -83,7 +83,14 @@
     summary.id = 'adminTxSummary';
     summary.className = 'grid grid-cols-2 xl:grid-cols-4 gap-2 mb-3';
     summary.innerHTML = '<div class="rounded-xl border border-borderDim bg-bgCard p-3"><div class="text-[10px] text-textMuted">Omzet selesai</div><b id="txSales" class="mt-1 block text-lg text-white">Rp 0</b></div><div class="rounded-xl border border-borderDim bg-bgCard p-3"><div class="text-[10px] text-textMuted">Modal diketahui</div><b id="txCost" class="mt-1 block text-lg text-white">Rp 0</b></div><div class="rounded-xl border border-borderDim bg-bgCard p-3"><div class="text-[10px] text-textMuted">Margin kotor diketahui</div><b id="txProfit" class="mt-1 block text-lg text-emerald-400">Rp 0</b></div><div class="rounded-xl border border-borderDim bg-bgCard p-3"><div class="text-[10px] text-textMuted">Jumlah transaksi</div><b id="txCount" class="mt-1 block text-lg text-white">0</b></div>';
-    dateRow?.insertAdjacentElement('afterend', summary);
+    if (dateRow) {
+      dateRow.insertAdjacentElement('afterend', summary);
+    } else {
+      const reportHeading = reportNode.querySelector('h3');
+      const headingBlock = reportHeading?.parentElement;
+      if (headingBlock) headingBlock.insertAdjacentElement('afterend', summary);
+      else reportNode.prepend(summary);
+    }
     const tableWrap = reportNode.querySelector('.overflow-x-auto');
     if (tableWrap) {
       tableWrap.classList.add('hidden','md:block');
@@ -180,15 +187,16 @@
     const done=txFiltered.filter(t=>['SUKSES','DIPROSES'].includes(String(t.status).toUpperCase()));
     const known=done.filter(t=>t.cost_price!==null&&t.cost_price!==undefined&&t.cost_price!==''&&Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0);
     const sum=(arr,fn)=>arr.reduce((n,t)=>n+fn(t),0);
-    $('txSales').textContent=money(sum(done,t=>Number(t.amount||0)));
-    $('txCost').textContent=money(sum(known,t=>Number(t.cost_price)))+(known.length<done.length?' *':'');
-    $('txProfit').textContent=money(sum(known,t=>Number(t.amount||0)-Number(t.cost_price)))+(known.length<done.length?' *':'');
-    $('txCount').textContent=txFiltered.length.toLocaleString('id-ID');
+    const salesEl=$('txSales'), costEl=$('txCost'), profitEl=$('txProfit'), countEl=$('txCount');
+    if (salesEl) salesEl.textContent=money(sum(done,t=>Number(t.amount||0)));
+    if (costEl) costEl.textContent=money(sum(known,t=>Number(t.cost_price)))+(known.length<done.length?' *':'');
+    if (profitEl) profitEl.textContent=money(sum(known,t=>Number(t.amount||0)-Number(t.cost_price)))+(known.length<done.length?' *':'');
+    if (countEl) countEl.textContent=txFiltered.length.toLocaleString('id-ID');
     const size=Number($('adminTxSize')?.value||10),pages=Math.max(1,Math.ceil(txFiltered.length/size));txPage=Math.min(txPage,pages);
     const start=(txPage-1)*size,rows=txFiltered.slice(start,start+size);
-    $('adminTxCount').textContent=txFiltered.length?'Menampilkan '+(start+1)+'–'+Math.min(start+size,txFiltered.length)+' dari '+txFiltered.length:'0 transaksi';
+    const txCountLabel=$('adminTxCount'); if(txCountLabel) txCountLabel.textContent=txFiltered.length?'Menampilkan '+(start+1)+'–'+Math.min(start+size,txFiltered.length)+' dari '+txFiltered.length:'0 transaksi';
     const statusColor=s=>s==='SUKSES'?'text-emerald-400':s==='GAGAL'?'text-red-400':'text-amber-400';
-    $('adminTxBody').innerHTML=rows.length?rows.map((t,i)=>{
+    const txBody=$('adminTxBody'); if(txBody) txBody.innerHTML=rows.length?rows.map((t,i)=>{
       const has=t.cost_price!==null&&t.cost_price!==undefined&&t.cost_price!==''&&Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0,margin=has?Number(t.amount||0)-Number(t.cost_price):null;
       return '<tr class="border-b border-borderDim"><td class="p-2 whitespace-nowrap">'+new Date(t.created_at).toLocaleString('id-ID')+'</td><td class="p-2 font-mono text-[10px]">'+esc(t.order_id)+'</td><td class="p-2 font-bold text-white">'+esc(t.product_name)+'</td><td class="p-2">'+esc(t.target_id)+'</td><td class="p-2 text-right text-blue-300">'+money(t.amount)+'</td><td class="p-2 text-right">'+(has?money(t.cost_price):'—')+'</td><td class="p-2 text-right '+(margin===null?'text-textMuted':margin>=0?'text-emerald-400':'text-red-400')+'">'+(margin===null?'Belum diketahui':money(margin))+'</td><td class="p-2 text-center font-bold '+statusColor(t.status)+'">'+esc(t.status)+'</td><td class="p-2"><button onclick="printAdminReceipt('+(start+i)+')" class="rounded-lg bg-blue-600/20 px-3 py-2 text-blue-300"><i class="fas fa-print"></i></button></td></tr>';
     }).join(''):'<tr><td colspan="9" class="p-6 text-center text-textMuted">Tidak ada transaksi ditemukan.</td></tr>';
@@ -197,8 +205,13 @@
       const has=t.cost_price!==null&&t.cost_price!==undefined&&t.cost_price!==''&&Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0,margin=has?Number(t.amount||0)-Number(t.cost_price):null;
       return '<article class="rounded-xl border border-borderDim bg-[#0b101e] p-3 space-y-2"><div class="flex justify-between gap-2"><b class="text-xs text-white">'+esc(t.product_name)+'</b><b class="text-[10px] '+statusColor(t.status)+'">'+esc(t.status)+'</b></div><div class="text-[10px] text-textMuted break-all">'+esc(t.order_id)+'</div><div class="grid grid-cols-2 gap-2 text-xs"><div><small class="text-textMuted">Tanggal</small><div>'+new Date(t.created_at).toLocaleString('id-ID')+'</div></div><div><small class="text-textMuted">Tujuan</small><div class="break-all">'+esc(t.target_id)+'</div></div><div><small class="text-textMuted">Harga jual</small><div class="text-blue-300">'+money(t.amount)+'</div></div><div><small class="text-textMuted">Modal</small><div>'+(has?money(t.cost_price):'Belum diketahui')+'</div></div><div><small class="text-textMuted">Margin kotor</small><div class="font-bold text-emerald-400">'+(margin===null?'—':money(margin))+'</div></div></div><button onclick="printAdminReceipt('+(start+i)+')" class="w-full rounded-lg bg-blue-600/20 py-2.5 text-xs font-bold text-blue-300"><i class="fas fa-print mr-1"></i> Cetak struk</button></article>';
     }).join('');
-    $('adminTxPager').innerHTML='<span class="text-[11px] text-textMuted">Halaman '+txPage+' / '+pages+'</span><div class="flex gap-2"><button id="txPrev" class="rounded-lg border border-borderDim bg-bgInput px-3 py-2 text-xs disabled:opacity-40">Sebelumnya</button><button id="txNext" class="rounded-lg border border-borderDim bg-bgInput px-3 py-2 text-xs disabled:opacity-40">Berikutnya</button></div>';
-    $('txPrev').disabled=txPage<=1;$('txNext').disabled=txPage>=pages;$('txPrev').onclick=()=>{txPage--;renderAdminTransactions();};$('txNext').onclick=()=>{txPage++;renderAdminTransactions();};
+    const pager=$('adminTxPager');
+    if(pager) {
+      pager.innerHTML='<span class="text-[11px] text-textMuted">Halaman '+txPage+' / '+pages+'</span><div class="flex gap-2"><button id="txPrev" class="rounded-lg border border-borderDim bg-bgInput px-3 py-2 text-xs disabled:opacity-40">Sebelumnya</button><button id="txNext" class="rounded-lg border border-borderDim bg-bgInput px-3 py-2 text-xs disabled:opacity-40">Berikutnya</button></div>';
+      const prev=$('txPrev'), next=$('txNext');
+      if(prev){prev.disabled=txPage<=1;prev.onclick=()=>{txPage--;renderAdminTransactions();};}
+      if(next){next.disabled=txPage>=pages;next.onclick=()=>{txPage++;renderAdminTransactions();};}
+    }
   };
   window.printAdminReceipt = function(index) {
     const t=txFiltered[index];if(!t)return;
