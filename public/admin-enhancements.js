@@ -128,7 +128,7 @@
     $('adminProductResultCount').textContent=filtered.length?'Menampilkan '+(start+1)+'–'+Math.min(start+size,filtered.length)+' dari '+filtered.length+' produk':'0 produk ditemukan';
     box.innerHTML=rows.length?rows.map(p=>{
       const cost=p.costPrice!==null&&p.costPrice!==undefined&&p.costPrice!==''&&Number.isSafeInteger(Number(p.costPrice))&&Number(p.costPrice)>=0;
-      return '<div class="flex items-center gap-3 rounded-xl border border-borderDim bg-bgInput p-3 text-xs"><input type="checkbox" class="digital-product-check accent-blue-500" value="'+esc(p.id)+'"><img src="'+esc(p.image||'')+'" class="h-11 w-11 rounded-lg object-cover" onerror="this.style.display=\\'none\\'"><div class="min-w-0 flex-1"><b class="block text-white">'+esc(p.name)+'</b><span class="text-[10px] uppercase text-blue-400">'+esc(p.category)+'</span><div class="mt-1 flex flex-wrap gap-3"><span class="text-blue-300">Jual '+money(p.price)+'</span><span class="'+(cost?'text-textMuted':'text-amber-400')+'">'+(cost?'HPP '+money(p.costPrice):'HPP belum diisi')+'</span></div></div><button onclick="openEditDigitalModal(\\''+esc(p.id)+'\\')" class="rounded-lg bg-blue-600/20 px-3 py-2 text-blue-300"><i class="fas fa-edit"></i></button><button onclick="deleteDigitalProduct(\\''+esc(p.id)+'\\')" class="rounded-lg bg-red-600/20 px-3 py-2 text-red-300"><i class="fas fa-trash"></i></button></div>';
+      return '<div class="flex items-center gap-3 rounded-xl border border-borderDim bg-bgInput p-3 text-xs"><input type="checkbox" class="digital-product-check accent-blue-500" value="'+esc(p.id)+'"><img src="'+esc(p.image||'')+'" class="h-11 w-11 rounded-lg object-cover" onerror="this.style.display=\'none\'"><div class="min-w-0 flex-1"><b class="block text-white">'+esc(p.name)+'</b><span class="text-[10px] uppercase text-blue-400">'+esc(p.category)+'</span><div class="mt-1 flex flex-wrap gap-3"><span class="text-blue-300">Jual '+money(p.price)+'</span><span class="'+(cost?'text-textMuted':'text-amber-400')+'">'+(cost?'HPP '+money(p.costPrice):'HPP belum diisi')+'</span></div></div><button onclick="openEditDigitalModal(\''+esc(p.id)+'\')" class="rounded-lg bg-blue-600/20 px-3 py-2 text-blue-300"><i class="fas fa-edit"></i></button><button onclick="deleteDigitalProduct(\''+esc(p.id)+'\')" class="rounded-lg bg-red-600/20 px-3 py-2 text-red-300"><i class="fas fa-trash"></i></button></div>';
     }).join(''):'<div class="py-6 text-center text-xs text-textMuted">Tidak ada produk ditemukan.</div>';
     let nav=$('adminProductPager'); if(!nav){nav=document.createElement('div');nav.id='adminProductPager';box.insertAdjacentElement('afterend',nav);}
     nav.className='flex items-center justify-between gap-2 pt-3 text-xs text-textMuted';
@@ -205,6 +205,20 @@
     const win=window.open('','_blank','width=420,height=680');if(!win)return alert('Izinkan pop-up untuk mencetak struk.');
     win.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Struk '+esc(t.order_id)+'</title><style>body{font:13px Arial,sans-serif;color:#111;max-width:340px;margin:24px auto;padding:0 12px}h2,p{text-align:center}.line{border-top:1px dashed #777;margin:14px 0}.row{display:flex;justify-content:space-between;gap:12px;margin:8px 0}.v{text-align:right;word-break:break-word}@media print{button{display:none}}</style></head><body><h2>TWIDYSHOP</h2><p>BUKTI TRANSAKSI<br>twidyshop.my.id</p><div class="line"></div><div class="row"><b>Order ID</b><span class="v">'+esc(t.order_id)+'</span></div><div class="row"><b>Tanggal</b><span class="v">'+new Date(t.created_at).toLocaleString('id-ID')+'</span></div><div class="row"><b>Produk</b><span class="v">'+esc(t.product_name)+'</span></div><div class="row"><b>Tujuan</b><span class="v">'+esc(t.target_id)+'</span></div><div class="row"><b>Status</b><span class="v">'+esc(t.status)+'</span></div><div class="line"></div><div class="row"><b>Total</b><b class="v">'+money(t.amount)+'</b></div><p>Terima kasih telah bertransaksi di TwidyShop.</p><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>');
     win.document.close();
+  };
+
+
+  window.exportToExcel = function() {
+    if (!txFiltered.length) return alert('Tidak ada transaksi untuk diekspor.');
+    const quote = v => '"' + String(v ?? '').replace(/"/g,'""').replace(/\r?\n/g,' ') + '"';
+    const rows=[['Tanggal','Order ID','Produk','Tujuan','Jenis','Harga jual','Modal','Margin kotor','Status','SN / Keterangan']];
+    txFiltered.forEach(t=>{
+      const has=t.cost_price!==null&&t.cost_price!==undefined&&t.cost_price!==''&&Number.isSafeInteger(Number(t.cost_price));
+      rows.push([new Date(t.created_at).toLocaleString('id-ID'),t.order_id,t.product_name,t.target_id,t.is_digital?'Produk digital':'Top up / PPOB',t.amount,has?t.cost_price:'',has?Number(t.amount||0)-Number(t.cost_price):'',t.status,t.sn||'']);
+    });
+    const csv='\\ufeff'+rows.map(row=>row.map(quote).join(',')).join('\\r\\n');
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='Laporan_TwidyShop_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
   };
 
   function bind() {
