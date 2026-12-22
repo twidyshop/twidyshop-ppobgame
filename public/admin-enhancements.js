@@ -214,10 +214,24 @@
     }
   };
   window.printAdminReceipt = function(index) {
-    const t=txFiltered[index];if(!t)return;
-    const win=window.open('','_blank','width=420,height=680');if(!win)return alert('Izinkan pop-up untuk mencetak struk.');
-    win.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Struk '+esc(t.order_id)+'</title><style>body{font:13px Arial,sans-serif;color:#111;max-width:340px;margin:24px auto;padding:0 12px}h2,p{text-align:center}.line{border-top:1px dashed #777;margin:14px 0}.row{display:flex;justify-content:space-between;gap:12px;margin:8px 0}.v{text-align:right;word-break:break-word}@media print{button{display:none}}</style></head><body><h2>TWIDYSHOP</h2><p>BUKTI TRANSAKSI<br>twidyshop.my.id</p><div class="line"></div><div class="row"><b>Order ID</b><span class="v">'+esc(t.order_id)+'</span></div><div class="row"><b>Tanggal</b><span class="v">'+new Date(t.created_at).toLocaleString('id-ID')+'</span></div><div class="row"><b>Produk</b><span class="v">'+esc(t.product_name)+'</span></div><div class="row"><b>Tujuan</b><span class="v">'+esc(t.target_id)+'</span></div><div class="row"><b>Status</b><span class="v">'+esc(t.status)+'</span></div><div class="line"></div><div class="row"><b>Total</b><b class="v">'+money(t.amount)+'</b></div><p>Terima kasih telah bertransaksi di TwidyShop.</p><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>');
-    win.document.close();
+    const t = txFiltered[index];
+    if (!t) return;
+    if (typeof window.openReceiptModal !== 'function') {
+      return alert('Fitur preview struk belum siap. Muat ulang halaman dan coba lagi.');
+    }
+    const date = t.created_at ? new Date(t.created_at) : null;
+    const waktu = date && !Number.isNaN(date.getTime()) ? date.toLocaleString('id-ID') : '-';
+    const harga = Math.round(Number(t.amount || 0)).toLocaleString('id-ID');
+    // Gunakan modal, template gambar, tombol simpan, dan Web Share yang sama
+    // dengan halaman Riwayat Transaksi pelanggan.
+    window.openReceiptModal(
+      esc(t.order_id || '-'),
+      esc(waktu),
+      esc(t.product_name || 'Produk'),
+      esc(t.target_id || '-'),
+      harga,
+      esc(t.sn || '-')
+    );
   };
 
 
