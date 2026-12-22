@@ -1174,24 +1174,17 @@
                     }
                     if (!data.clientKey) throw new Error('Client Key Midtrans belum tersedia.');
 
-                    const existingScript = document.querySelector('script[data-twidy-midtrans="true"]');
-                    if (!existingScript) {
-                        const script = document.createElement('script');
-                        script.src = 'https://app.midtrans.com/snap/snap.js';
-                        script.setAttribute('data-client-key', data.clientKey);
-                        script.setAttribute('data-twidy-midtrans', 'true');
-                        script.async = true;
-                        await new Promise((resolve, reject) => {
-                            script.onload = resolve;
-                            script.onerror = () => reject(new Error('Gagal memuat layanan pembayaran Midtrans.'));
-                            document.head.appendChild(script);
-                        });
-                    } else if (!(window.snap && typeof window.snap.pay === 'function')) {
-                        await new Promise((resolve, reject) => {
-                            existingScript.addEventListener('load', resolve, { once: true });
-                            existingScript.addEventListener('error', () => reject(new Error('Gagal memuat layanan pembayaran Midtrans.')), { once: true });
-                        });
-                    }
+                    document.querySelector('script[data-twidy-midtrans="true"]')?.remove();
+                    const script = document.createElement('script');
+                    script.src = 'https://app.midtrans.com/snap/snap.js';
+                    script.setAttribute('data-client-key', data.clientKey);
+                    script.setAttribute('data-twidy-midtrans', 'true');
+                    script.async = true;
+                    await new Promise((resolve, reject) => {
+                        script.onload = resolve;
+                        script.onerror = () => reject(new Error('Gagal memuat layanan pembayaran Midtrans.'));
+                        document.head.appendChild(script);
+                    });
 
                     if (!window.snap || typeof window.snap.pay !== 'function') {
                         throw new Error('Layanan pembayaran belum siap. Silakan coba lagi.');
