@@ -78,6 +78,19 @@ function constantTimeEqual(a, b) {
     const right = Buffer.from(String(b || ''), 'utf8');
     return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
+
+function isMissingSupplierSn(value) {
+    const sn = String(value || '').trim().toLowerCase();
+    return !sn || ['-', 'diproses (menunggu pembaruan)', 'transaksi berhasil', 'menunggu pembaruan'].includes(sn);
+}
+function getSupplierSn(data) {
+    const sn = typeof data?.sn === 'string' ? data.sn.trim() : '';
+    if (sn && !isMissingSupplierSn(sn)) return sn;
+    const message = typeof data?.message === 'string' ? data.message.trim() : '';
+    if (message && !isMissingSupplierSn(message)) return message;
+    return '';
+}
+
 function verifyMidtransNotification(notif) {
     const serverKey = process.env.MIDTRANS_SERVER_KEY;
     if (!serverKey || !notif || !notif.order_id || !notif.status_code || !notif.gross_amount || !notif.signature_key) return false;
@@ -373,18 +386,27 @@ app.get('/api/transactions', async (req, res) => {
         let db = readDB();
         let needsSave = false;
         
-        // AUTO SYNC STATUS: Cek max 5 transaksi terakhir yang masih 'DIPROSES'
+        // AUTO SYNC: cek transaksi diproses dan transaksi sukses yang SN-nya belum diterima.
         const requestedOrderId = String(req.query.orderId || '');
         const adminRequest = isAdmin(req);
-        const pendingTrx = db.filter(t => t.status === 'DIPROSES' && !t.is_digital && (adminRequest || (requestedOrderId && t.order_id === requestedOrderId))).slice(-5); 
+        const now = Date.now();
+        const pendingTrx = db.filter(t => {
+            if (t.is_digital || t.supplier !== 'digiflazz') return false;
+            const waitingForSn = t.status === 'SUKSES' && isMissingSupplierSn(t.sn);
+            const stillProcessing = t.status === 'DIPROSES';
+            const selected = adminRequest || (requestedOrderId && t.order_id === requestedOrderId);
+            const checkedAt = Number(t.sn_last_checked_at || 0);
+            return selected && (stillProcessing || waitingForSn) && now - checkedAt >= 30000;
+        }).slice(-5);
         if (pendingTrx.length > 0) {
             await Promise.all(pendingTrx.map(async (trx) => {
                 try {
-                    // Pesanan lama dari supplier yang sudah dihentikan tidak boleh dikirim ke Digiflazz.
                     if (trx.supplier !== 'digiflazz') return;
                     const user = process.env.DIGIFLAZZ_USERNAME;
                     const key = process.env.DIGIFLAZZ_API_KEY;
                     if (!user || !key || !trx.product_code || !trx.order_id) return;
+                    trx.sn_last_checked_at = Date.now();
+                    needsSave = true;
                     const sign = crypto.createHash('md5').update(user + key + trx.order_id).digest('hex');
                     const payload = {
                         username: user,
@@ -398,17 +420,23 @@ app.get('/api/transactions', async (req, res) => {
                     const result = checkRes.data?.data;
                     if (!result || !result.status) return;
                     const status = String(result.status).toLowerCase();
+                    const supplierSn = getSupplierSn(result);
                     if (status === 'sukses') {
                         trx.status = 'SUKSES';
-                        trx.sn = result.sn || trx.sn;
+                        if (supplierSn) trx.sn = supplierSn;
                         needsSave = true;
                     } else if (status === 'gagal') {
                         trx.status = 'GAGAL';
-                        trx.sn = result.message || 'Transaksi gagal';
+                        if (supplierSn) trx.sn = supplierSn;
+                        else if (isMissingSupplierSn(trx.sn)) trx.sn = 'Transaksi gagal';
+                        needsSave = true;
+                    } else if (status === 'pending' || status === 'proses') {
+                        trx.status = 'DIPROSES';
+                        if (supplierSn) trx.sn = supplierSn;
                         needsSave = true;
                     }
                 } catch (err) {
-                    console.error('[Digiflazz] Gagal sinkron status transaksi:', err.message);
+                    console.error('[Digiflazz] Gagal sinkron status/SN transaksi:', err.message);
                 }
             }));
             if (needsSave) saveDB(db);
@@ -597,8 +625,9 @@ app.post('/api/webhook', async (req, res) => {
             if (status === 'sukses') trx.status = 'SUKSES';
             else if (status === 'gagal') trx.status = 'GAGAL';
             else trx.status = 'DIPROSES';
-            const resultSn = result.sn || result.message;
-            trx.sn = (resultSn && String(resultSn).trim() !== '') ? resultSn : 'Diproses (Menunggu Pembaruan)';
+            const resultSn = getSupplierSn(result);
+            if (resultSn) trx.sn = resultSn;
+            else if (isMissingSupplierSn(trx.sn)) trx.sn = 'Diproses (Menunggu Pembaruan)';
             saveDB(db);
         } catch (err) {
             console.error('[Digiflazz] Eksekusi transaksi gagal dihubungi:', err.message);
@@ -634,9 +663,9 @@ app.post('/api/digiflazz-webhook', (req, res) => {
     else if (cStatus === 'gagal') trx.status = 'GAGAL';
     else trx.status = 'DIPROSES';
     
-    const currentSn = sn || message;
-    if (currentSn && currentSn.trim() !== '') trx.sn = currentSn;
-    else if (trx.status === 'SUKSES') trx.sn = 'Transaksi Berhasil';
+    const currentSn = getSupplierSn({ sn, message });
+    // Jangan pernah menghapus SN valid atau menggantinya dengan teks sukses generik.
+    if (currentSn) trx.sn = currentSn;
     
     saveDB(db);
     return res.status(200).send("OK");
