@@ -957,6 +957,7 @@
         let selectedDigitalProduct = null;
         let digitalCart = [];
         let snapClientKeyLoaded = false;
+        let snapLoadPromise = null;
         let activeReceipt = null; 
 
         // GLOBAL SEARCH LOGIC
@@ -1146,19 +1147,55 @@
         }
 
         async function loadMidtransConfig() {
-            if (snapClientKeyLoaded) return;
-            try {
-                const res = await fetch('/api/config');
-                const data = await res.json();
-                if(data.clientKey) {
-                    const script = document.createElement('script');
-                    script.src = 'https://app.midtrans.com/snap/snap.js';
-                    script.setAttribute('data-client-key', data.clientKey);
-                    script.async = true;
-                    document.head.appendChild(script);
+            if (window.snap && typeof window.snap.pay === 'function') {
+                snapClientKeyLoaded = true;
+                return true;
+            }
+            if (snapLoadPromise) return snapLoadPromise;
+
+            snapLoadPromise = (async () => {
+                try {
+                    const res = await fetch('/api/config', { cache: 'no-store' });
+                    if (!res.ok) throw new Error('Gagal mengambil konfigurasi pembayaran (HTTP ' + res.status + ').');
+                    const data = await res.json();
+                    if (!data.clientKey) throw new Error('Client Key Midtrans belum tersedia.');
+
+                    let script = document.querySelector('script[data-twidy-midtrans="true"]');
+                    if (!script) {
+                        script = document.createElement('script');
+                        script.src = 'https://app.midtrans.com/snap/snap.js';
+                        script.setAttribute('data-client-key', data.clientKey);
+                        script.setAttribute('data-twidy-midtrans', 'true');
+                        script.async = true;
+                        document.head.appendChild(script);
+                    }
+
+                    if (!(window.snap && typeof window.snap.pay === 'function')) {
+                        await new Promise((resolve, reject) => {
+                            const onLoad = () => resolve();
+                            const onError = () => reject(new Error('Gagal memuat layanan pembayaran Midtrans.'));
+                            script.addEventListener('load', onLoad, { once: true });
+                            script.addEventListener('error', onError, { once: true });
+                            // Jika script sudah selesai dimuat sebelum listener terpasang.
+                            if (window.snap && typeof window.snap.pay === 'function') resolve();
+                        });
+                    }
+
+                    if (!window.snap || typeof window.snap.pay !== 'function') {
+                        throw new Error('Layanan pembayaran belum siap. Silakan coba lagi.');
+                    }
                     snapClientKeyLoaded = true;
+                    return true;
+                } catch (e) {
+                    snapClientKeyLoaded = false;
+                    console.error('[Midtrans] Gagal memuat Snap:', e);
+                    throw e;
+                } finally {
+                    snapLoadPromise = null;
                 }
-            } catch (e) { console.error(e); }
+            })();
+
+            return snapLoadPromise;
         }
 
         async function fetchProductsWithTimeout(timeoutMs = 25000) {
@@ -1408,6 +1445,8 @@
             btn.disabled = true;
 
             try {
+                await loadMidtransConfig();
+                if (!window.snap || typeof window.snap.pay !== 'function') throw new Error('Layanan pembayaran belum siap. Silakan coba lagi.');
                 const res = await fetch('/api/checkout', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -2334,6 +2373,8 @@
             btn.disabled = true;
 
             try {
+                await loadMidtransConfig();
+                if (!window.snap || typeof window.snap.pay !== 'function') throw new Error('Layanan pembayaran belum siap. Silakan coba lagi.');
                 const res = await fetch('/api/checkout', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -2402,7 +2443,8 @@
                     alert('Gagal membuat transaksi: ' + (data.error || 'Kesalahan server.'));
                 }
             } catch (e) {
-                alert('Kesalahan jaringan.');
+                console.error('[Checkout] Gagal:', e);
+                alert(e.message || 'Koneksi ke server bermasalah. Silakan coba lagi.');
                 btn.innerHTML = '<i class="fas fa-wallet"></i> Bayar Sekarang &rarr;';
                 btn.disabled = false;
             }
