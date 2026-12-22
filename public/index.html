@@ -1519,6 +1519,10 @@
                     } else if (transaction.status === 'DIPROSES') {
                         statusEl.className = 'mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-blue-300';
                         statusEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Pembayaran diterima, pesanan sedang diproses';
+                        // Riwayat transaksi sudah bisa dibuka meskipun fulfillment Digiflazz masih berjalan.
+                        actionBtn.textContent = 'Lihat Transaksi';
+                        actionBtn.classList.remove('hidden');
+                        actionBtn.onclick = () => openQrisTransaction(data.orderId);
                     }
                 } catch (error) {
                     // Polling akan mencoba lagi selama modal masih terbuka.
