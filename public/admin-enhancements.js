@@ -178,7 +178,7 @@
     const q=($('adminTxSearch')?.value||'').trim().toLowerCase(),status=$('adminTxStatus')?.value||'',kind=$('adminTxKind')?.value||'';
     txFiltered=txRows.filter(t=>(!q||[t.order_id,t.product_name,t.target_id,t.sn].join(' ').toLowerCase().includes(q))&&(!status||String(t.status).toUpperCase()===status)&&(!kind||(kind==='digital'?!!t.is_digital:!t.is_digital)));
     const done=txFiltered.filter(t=>['SUKSES','DIPROSES'].includes(String(t.status).toUpperCase()));
-    const known=done.filter(t=>Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0);
+    const known=done.filter(t=>t.cost_price!==null&&t.cost_price!==undefined&&t.cost_price!==''&&Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0);
     const sum=(arr,fn)=>arr.reduce((n,t)=>n+fn(t),0);
     $('txSales').textContent=money(sum(done,t=>Number(t.amount||0)));
     $('txCost').textContent=money(sum(known,t=>Number(t.cost_price)))+(known.length<done.length?' *':'');
@@ -194,7 +194,7 @@
     }).join(''):'<tr><td colspan="9" class="p-6 text-center text-textMuted">Tidak ada transaksi ditemukan.</td></tr>';
     const mobile=$('adminTxMobile');
     if(mobile)mobile.innerHTML=rows.map((t,i)=>{
-      const has=Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0,margin=has?Number(t.amount||0)-Number(t.cost_price):null;
+      const has=t.cost_price!==null&&t.cost_price!==undefined&&t.cost_price!==''&&Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0,margin=has?Number(t.amount||0)-Number(t.cost_price):null;
       return '<article class="rounded-xl border border-borderDim bg-[#0b101e] p-3 space-y-2"><div class="flex justify-between gap-2"><b class="text-xs text-white">'+esc(t.product_name)+'</b><b class="text-[10px] '+statusColor(t.status)+'">'+esc(t.status)+'</b></div><div class="text-[10px] text-textMuted break-all">'+esc(t.order_id)+'</div><div class="grid grid-cols-2 gap-2 text-xs"><div><small class="text-textMuted">Tanggal</small><div>'+new Date(t.created_at).toLocaleString('id-ID')+'</div></div><div><small class="text-textMuted">Tujuan</small><div class="break-all">'+esc(t.target_id)+'</div></div><div><small class="text-textMuted">Harga jual</small><div class="text-blue-300">'+money(t.amount)+'</div></div><div><small class="text-textMuted">Modal</small><div>'+(has?money(t.cost_price):'Belum diketahui')+'</div></div><div><small class="text-textMuted">Margin kotor</small><div class="font-bold text-emerald-400">'+(margin===null?'—':money(margin))+'</div></div></div><button onclick="printAdminReceipt('+(start+i)+')" class="w-full rounded-lg bg-blue-600/20 py-2.5 text-xs font-bold text-blue-300"><i class="fas fa-print mr-1"></i> Cetak struk</button></article>';
     }).join('');
     $('adminTxPager').innerHTML='<span class="text-[11px] text-textMuted">Halaman '+txPage+' / '+pages+'</span><div class="flex gap-2"><button id="txPrev" class="rounded-lg border border-borderDim bg-bgInput px-3 py-2 text-xs disabled:opacity-40">Sebelumnya</button><button id="txNext" class="rounded-lg border border-borderDim bg-bgInput px-3 py-2 text-xs disabled:opacity-40">Berikutnya</button></div>';
