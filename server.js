@@ -207,6 +207,7 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
         category: category.toLowerCase(),
         name,
         price: parseInt(price),
+        costPrice: Number.isSafeInteger(Number(req.body.costPrice)) && Number(req.body.costPrice) >= 0 ? Number(req.body.costPrice) : null,
         description: description || 'Produk digital siap download',
         downloadUrl,
         image: image && image.trim() !== '' ? image : 'https://via.placeholder.com/150?text=TwidyShop',
@@ -229,6 +230,7 @@ app.post('/api/admin/products/bulk', requireAdmin, (req, res) => {
             category: (p.category || 'ebook').toLowerCase(),
             name: p.name || 'Produk Tanpa Nama',
             price: parseInt(p.price || 0),
+            costPrice: Number.isSafeInteger(Number(p.costPrice)) && Number(p.costPrice) >= 0 ? Number(p.costPrice) : null,
             description: p.description || '',
             downloadUrl: p.downloadUrl || '#',
             image: p.image || 'https://via.placeholder.com/150?text=TwidyShop',
@@ -286,6 +288,7 @@ app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
             category: category.toLowerCase(),
             name,
             price: parseInt(price),
+            costPrice: Number.isSafeInteger(Number(req.body.costPrice)) && Number(req.body.costPrice) >= 0 ? Number(req.body.costPrice) : null,
             description: description || '',
             downloadUrl,
             image: image && image.trim() !== '' ? image : 'https://via.placeholder.com/150?text=TwidyShop'
@@ -329,6 +332,7 @@ async function refreshDigiflazzProducts(force = false) {
         const products = digiData.map(p => ({
             ...p,
             supplier: 'digiflazz',
+            cost_price: Number(p.price),
             price: calculateMargin(p.price)
         })).filter(p => p.price > 0 && p.product_name && p.buyer_sku_code);
 
@@ -387,7 +391,7 @@ app.post('/api/inquiry-pasca', async (req, res) => {
             if (!Number.isFinite(base) || base <= 0) return res.status(502).json({ success: false, message: 'Harga tagihan dari supplier tidak valid.' });
             const quoteToken = crypto.randomBytes(24).toString('hex');
             const quotePrice = Math.round(base + 2000);
-            pascaQuotes.set(quoteToken, { sku: String(sku), targetId: String(targetId), price: quotePrice, expiresAt: Date.now() + 5 * 60 * 1000 });
+            pascaQuotes.set(quoteToken, { sku: String(sku), targetId: String(targetId), price: quotePrice, costPrice: base, expiresAt: Date.now() + 5 * 60 * 1000 });
             res.json({ success: true, data: result, quoteToken, quotePrice });
         } else {
             res.json({ success: false, message: result?.message || 'Gagal cek tagihan' });
@@ -508,7 +512,7 @@ app.post('/api/checkout', async (req, res) => {
     if (!process.env.MIDTRANS_SERVER_KEY || !process.env.MIDTRANS_CLIENT_KEY) return res.status(503).json({ message: 'Pembayaran sedang dinonaktifkan: konfigurasi Midtrans belum lengkap.' });
     const orderId = `TW-${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
     const fullTarget = serverId ? `${targetId.trim()}${String(serverId).trim()}` : targetId.trim();
-    let amount = 0, originalProductName = '', itemDetails = [], finalProductCode = '', finalSupplier = 'digiflazz', finalCustomNominal = null, finalCartItems = null;
+    let amount = 0, originalProductName = '', itemDetails = [], finalProductCode = '', finalSupplier = 'digiflazz', finalCustomNominal = null, finalCartItems = null, finalCostPrice = null;
     if (isDigital === true) {
       if (!Array.isArray(cartItems) || cartItems.length < 1 || cartItems.length > 20) return res.status(400).json({ message: 'Keranjang produk digital tidak valid.' });
       const catalog = readDigitalDB();
@@ -516,9 +520,10 @@ app.post('/api/checkout', async (req, res) => {
       for (const requested of cartItems) {
         const item = catalog.find(p => p.id && String(p.id) === String(requested && requested.id));
         if (!item || !Number.isSafeInteger(Number(item.price)) || Number(item.price) <= 0 || !item.downloadUrl || item.downloadUrl === '#') return res.status(400).json({ message: 'Ada produk digital yang sudah tidak tersedia. Muat ulang halaman dan coba lagi.' });
-        authoritativeItems.push({ id: item.id, name: item.name, price: Number(item.price), downloadUrl: item.downloadUrl });
+        authoritativeItems.push({ id: item.id, name: item.name, price: Number(item.price), costPrice: Number.isSafeInteger(Number(item.costPrice)) && Number(item.costPrice) >= 0 ? Number(item.costPrice) : null, downloadUrl: item.downloadUrl });
       }
       amount = authoritativeItems.reduce((sum, item) => sum + item.price, 0);
+      finalCostPrice = authoritativeItems.every(item => item.costPrice !== null) ? authoritativeItems.reduce((sum, item) => sum + item.costPrice, 0) : null;
       originalProductName = `Pembelian ${authoritativeItems.length} Produk Digital`;
       finalProductCode = 'DIGI-MULTI'; finalSupplier = 'digital'; finalCartItems = authoritativeItems;
       itemDetails = authoritativeItems.map(item => ({ id: String(item.id).substring(0, 50), price: item.price, quantity: 1, name: String(item.name || 'Produk Digital').replace(/[\[\]]/g, '').substring(0, 50) }));
@@ -526,7 +531,7 @@ app.post('/api/checkout', async (req, res) => {
       const quote = pascaQuotes.get(String(quoteToken || ''));
       if (!quote || quote.expiresAt < Date.now() || quote.targetId !== targetId.trim() || quote.sku !== String(body.productCode || '')) return res.status(400).json({ message: 'Kutipan tagihan kedaluwarsa atau tidak cocok. Silakan cek tagihan lagi.' });
       pascaQuotes.delete(String(quoteToken));
-      amount = quote.price; originalProductName = 'Pembayaran Tagihan Pascabayar'; finalProductCode = quote.sku; finalSupplier = 'digiflazz';
+      amount = quote.price; finalCostPrice = Number.isSafeInteger(Number(quote.costPrice)) ? Number(quote.costPrice) : null; originalProductName = 'Pembayaran Tagihan Pascabayar'; finalProductCode = quote.sku; finalSupplier = 'digiflazz';
       itemDetails = [{ id: finalProductCode.substring(0, 50), price: amount, quantity: 1, name: originalProductName }];
     } else {
       const requestedCode = String(body.productCode || '');
@@ -546,8 +551,9 @@ app.post('/api/checkout', async (req, res) => {
         const nominal = Number(body.customNominal);
         if (!String(product.product_name || '').toLowerCase().includes('bebas nominal') || !Number.isSafeInteger(nominal) || nominal < 1000 || nominal > 1000000) return res.status(400).json({ message: 'Nominal bebas tidak valid untuk produk ini.' });
         finalCustomNominal = nominal;
+        finalCostPrice = nominal;
         amount = nominal + Math.max(200, Math.min(500, Math.round(nominal * 0.01)));
-      } else amount = Number(product.price);
+      } else { amount = Number(product.price); finalCostPrice = Number.isSafeInteger(Number(product.cost_price)) ? Number(product.cost_price) : null; }
       if (!Number.isSafeInteger(amount) || amount <= 0) return res.status(400).json({ message: 'Harga produk tidak valid.' });
       originalProductName = `${product.brand ? product.brand + ' - ' : ''}${product.product_name || 'Produk'}`.substring(0, 120);
       finalProductCode = requestedCode; finalSupplier = requestedSupplier;
@@ -605,7 +611,7 @@ app.post('/api/checkout', async (req, res) => {
     const db = readDB();
     db.push({
       order_id: orderId, target_id: fullTarget, product_code: finalProductCode, product_name: originalProductName,
-      amount, status: 'UNPAID', supplier: finalSupplier, custom_nominal: finalCustomNominal,
+      amount, cost_price: Number.isSafeInteger(Number(finalCostPrice)) && Number(finalCostPrice) >= 0 ? Number(finalCostPrice) : null, status: 'UNPAID', supplier: finalSupplier,
       sn: isDigital ? 'Menunggu Pembayaran (tautan hanya tersedia setelah lunas).' : '-',
       is_digital: isDigital === true, is_pasca: isPasca === true, download_url: '', cart_items: finalCartItems,
       payment_type: directQrisEnabled ? 'qris' : 'snap',
