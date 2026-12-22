@@ -109,7 +109,11 @@ function calculateMargin(basePrice) {
 }
 
 app.get('/api/config', (req, res) => {
-  res.json({ clientKey: process.env.MIDTRANS_CLIENT_KEY });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    clientKey: process.env.MIDTRANS_CLIENT_KEY,
+    directQrisEnabled: String(process.env.MIDTRANS_DIRECT_QRIS || '').toLowerCase() === 'true'
+  });
 });
 
 // --- FUNGSI HELPER: KIRIM EMAIL VIA RESEND ---
@@ -555,17 +559,62 @@ app.post('/api/checkout', async (req, res) => {
       item_details: itemDetails,
       customer_details: { first_name: 'Pelanggan', last_name: 'TwidyShop', email: isDigital ? targetId.trim() : 'customer@twidyshop.my.id' }
     };
-    const transaction = await snap.createTransaction(parameter);
+
+    let paymentResponse;
+    let qrCodeUrl = '';
+    const directQrisEnabled = String(process.env.MIDTRANS_DIRECT_QRIS || '').toLowerCase() === 'true';
+    if (directQrisEnabled) {
+      const acquirer = String(process.env.MIDTRANS_QRIS_ACQUIRER || 'gopay').toLowerCase();
+      if (!['gopay', 'airpay shopee'].includes(acquirer)) {
+        return res.status(503).json({ message: 'Konfigurasi acquirer QRIS tidak valid.' });
+      }
+      const serverKey = process.env.MIDTRANS_SERVER_KEY;
+      const chargeRes = await axios.post('https://api.midtrans.com/v2/charge', {
+        payment_type: 'qris',
+        transaction_details: parameter.transaction_details,
+        item_details: parameter.item_details,
+        customer_details: parameter.customer_details,
+        qris: { acquirer }
+      }, {
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Authorization': 'Basic ' + Buffer.from(serverKey + ':').toString('base64')
+        },
+        timeout: 20000
+      });
+      paymentResponse = chargeRes.data || {};
+      const qrAction = Array.isArray(paymentResponse.actions)
+        ? paymentResponse.actions.find(action => action && action.name === 'generate-qr-code')
+          || paymentResponse.actions.find(action => action && action.name === 'generate-qr-code-v2')
+        : null;
+      if (String(paymentResponse.status_code) !== '201' || paymentResponse.transaction_status !== 'pending' || !qrAction?.url) {
+        console.error('[Midtrans QRIS] Respons charge tidak lengkap:', paymentResponse.status_message || paymentResponse.status_code);
+        return res.status(502).json({ message: 'Midtrans belum berhasil membuat QRIS. Silakan coba lagi.' });
+      }
+      const qrUrl = new URL(qrAction.url);
+      if (qrUrl.protocol !== 'https:' || !['api.midtrans.com', 'api.sandbox.midtrans.com'].includes(qrUrl.hostname)) {
+        console.error('[Midtrans QRIS] URL QR tidak valid.');
+        return res.status(502).json({ message: 'Midtrans mengembalikan alamat QRIS yang tidak valid.' });
+      }
+      qrCodeUrl = qrUrl.toString();
+    } else {
+      paymentResponse = await snap.createTransaction(parameter);
+    }
+
     const db = readDB();
     db.push({
       order_id: orderId, target_id: fullTarget, product_code: finalProductCode, product_name: originalProductName,
       amount, status: 'UNPAID', supplier: finalSupplier, custom_nominal: finalCustomNominal,
       sn: isDigital ? 'Menunggu Pembayaran (tautan hanya tersedia setelah lunas).' : '-',
       is_digital: isDigital === true, is_pasca: isPasca === true, download_url: '', cart_items: finalCartItems,
+      payment_type: directQrisEnabled ? 'qris' : 'snap',
+      midtrans_transaction_id: paymentResponse.transaction_id || '',
       created_at: new Date().toISOString()
     });
     saveDB(db);
-    return res.json({ token: transaction.token, orderId });
+    if (directQrisEnabled) return res.json({ qrCodeUrl, orderId, amount, paymentType: 'qris' });
+    return res.json({ token: paymentResponse.token, orderId });
   } catch (error) {
     console.error('[Checkout] Gagal membuat transaksi Midtrans:', error.message);
     return res.status(500).json({ error: 'Gagal membuat pembayaran. Silakan coba lagi.' });
