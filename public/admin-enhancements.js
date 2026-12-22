@@ -94,7 +94,8 @@
     if (table) {
       const head = table.querySelector('thead tr');
       if (head && head.children.length === 6) {
-        ['Modal','Margin','Aksi'].forEach(label => { const th=document.createElement('th'); th.className='p-2.5 text-right'; th.textContent=label; head.insertBefore(th,head.lastElementChild); });
+        ['Modal','Margin'].forEach(label => { const th=document.createElement('th'); th.className='p-2.5 text-right'; th.textContent=label; head.insertBefore(th,head.lastElementChild); });
+        const action=document.createElement('th'); action.className='p-2.5'; action.textContent='Aksi'; head.appendChild(action);
       }
     }
     const pager = document.createElement('div');
@@ -126,7 +127,7 @@
     productPage=Math.min(productPage,pages); const start=(productPage-1)*size, rows=filtered.slice(start,start+size);
     $('adminProductResultCount').textContent=filtered.length?'Menampilkan '+(start+1)+'–'+Math.min(start+size,filtered.length)+' dari '+filtered.length+' produk':'0 produk ditemukan';
     box.innerHTML=rows.length?rows.map(p=>{
-      const cost=Number.isSafeInteger(Number(p.costPrice))&&Number(p.costPrice)>=0;
+      const cost=p.costPrice!==null&&p.costPrice!==undefined&&p.costPrice!==''&&Number.isSafeInteger(Number(p.costPrice))&&Number(p.costPrice)>=0;
       return '<div class="flex items-center gap-3 rounded-xl border border-borderDim bg-bgInput p-3 text-xs"><input type="checkbox" class="digital-product-check accent-blue-500" value="'+esc(p.id)+'"><img src="'+esc(p.image||'')+'" class="h-11 w-11 rounded-lg object-cover" onerror="this.style.display=\\'none\\'"><div class="min-w-0 flex-1"><b class="block text-white">'+esc(p.name)+'</b><span class="text-[10px] uppercase text-blue-400">'+esc(p.category)+'</span><div class="mt-1 flex flex-wrap gap-3"><span class="text-blue-300">Jual '+money(p.price)+'</span><span class="'+(cost?'text-textMuted':'text-amber-400')+'">'+(cost?'HPP '+money(p.costPrice):'HPP belum diisi')+'</span></div></div><button onclick="openEditDigitalModal(\\''+esc(p.id)+'\\')" class="rounded-lg bg-blue-600/20 px-3 py-2 text-blue-300"><i class="fas fa-edit"></i></button><button onclick="deleteDigitalProduct(\\''+esc(p.id)+'\\')" class="rounded-lg bg-red-600/20 px-3 py-2 text-red-300"><i class="fas fa-trash"></i></button></div>';
     }).join(''):'<div class="py-6 text-center text-xs text-textMuted">Tidak ada produk ditemukan.</div>';
     let nav=$('adminProductPager'); if(!nav){nav=document.createElement('div');nav.id='adminProductPager';box.insertAdjacentElement('afterend',nav);}
@@ -170,7 +171,7 @@
       if(!res.ok||!Array.isArray(data))throw new Error('Sesi admin tidak valid.');
       const start=$('filterStart')?.value||'',end=$('filterEnd')?.value||'';
       txRows=data.filter(t=>(!start||new Date(t.created_at)>=new Date(start+'T00:00:00'))&&(!end||new Date(t.created_at)<=new Date(end+'T23:59:59')));
-      txPage=1;renderAdminTransactions();
+      adminTxData=txRows; txPage=1;renderAdminTransactions();
     } catch(e){const body=$('adminTxBody');if(body)body.innerHTML='<tr><td colspan="9" class="p-4 text-center text-red-400">'+esc(e.message)+'</td></tr>';}
   };
   window.renderAdminTransactions = function() {
@@ -188,7 +189,7 @@
     $('adminTxCount').textContent=txFiltered.length?'Menampilkan '+(start+1)+'–'+Math.min(start+size,txFiltered.length)+' dari '+txFiltered.length:'0 transaksi';
     const statusColor=s=>s==='SUKSES'?'text-emerald-400':s==='GAGAL'?'text-red-400':'text-amber-400';
     $('adminTxBody').innerHTML=rows.length?rows.map((t,i)=>{
-      const has=Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0,margin=has?Number(t.amount||0)-Number(t.cost_price):null;
+      const has=t.cost_price!==null&&t.cost_price!==undefined&&t.cost_price!==''&&Number.isSafeInteger(Number(t.cost_price))&&Number(t.cost_price)>=0,margin=has?Number(t.amount||0)-Number(t.cost_price):null;
       return '<tr class="border-b border-borderDim"><td class="p-2 whitespace-nowrap">'+new Date(t.created_at).toLocaleString('id-ID')+'</td><td class="p-2 font-mono text-[10px]">'+esc(t.order_id)+'</td><td class="p-2 font-bold text-white">'+esc(t.product_name)+'</td><td class="p-2">'+esc(t.target_id)+'</td><td class="p-2 text-right text-blue-300">'+money(t.amount)+'</td><td class="p-2 text-right">'+(has?money(t.cost_price):'—')+'</td><td class="p-2 text-right '+(margin===null?'text-textMuted':margin>=0?'text-emerald-400':'text-red-400')+'">'+(margin===null?'Belum diketahui':money(margin))+'</td><td class="p-2 text-center font-bold '+statusColor(t.status)+'">'+esc(t.status)+'</td><td class="p-2"><button onclick="printAdminReceipt('+(start+i)+')" class="rounded-lg bg-blue-600/20 px-3 py-2 text-blue-300"><i class="fas fa-print"></i></button></td></tr>';
     }).join(''):'<tr><td colspan="9" class="p-6 text-center text-textMuted">Tidak ada transaksi ditemukan.</td></tr>';
     const mobile=$('adminTxMobile');
