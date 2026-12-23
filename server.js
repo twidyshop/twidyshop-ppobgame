@@ -280,7 +280,7 @@ app.post('/api/admin/products/bulk-update', requireAdmin, (req, res) => {
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
     const updates = req.body?.updates || {};
     if (!ids.length || ids.length > 1000) return res.status(400).json({ success:false, message:'Daftar produk tidak valid.' });
-    if (updates.category !== undefined && !['ebook','ecourse','template','aplikasi'].includes(String(updates.category).toLowerCase())) return res.status(400).json({ success:false, message:'Kategori tidak valid.' });
+    if (updates.category !== undefined && !['ebook','ecourse','template','aplikasi','film'].includes(String(updates.category).toLowerCase())) return res.status(400).json({ success:false, message:'Kategori tidak valid.' });
     if (updates.description !== undefined && typeof updates.description !== 'string') return res.status(400).json({ success:false, message:'Deskripsi tidak valid.' });
     if (updates.pricePercent !== undefined && (!Number.isFinite(Number(updates.pricePercent)) || Number(updates.pricePercent) <= -100 || Number(updates.pricePercent) > 1000)) return res.status(400).json({ success:false, message:'Persentase harga tidak valid.' });
     const idSet = new Set(ids);
