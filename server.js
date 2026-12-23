@@ -516,7 +516,7 @@ app.get('/api/transactions', async (req, res) => {
         const adminRequest = isAdmin(req);
         const now = Date.now();
         const pendingTrx = db.filter(t => {
-            if (t.is_digital || t.supplier !== 'digiflazz') return false;
+            if (t.is_digital || !['digiflazz', 'haybi'].includes(t.supplier)) return false;
             const waitingForSn = t.status === 'SUKSES' && isMissingSupplierSn(t.sn);
             const stillProcessing = t.status === 'DIPROSES';
             const selected = adminRequest || (requestedOrderId && t.order_id === requestedOrderId);
@@ -589,7 +589,7 @@ app.get('/api/transactions', async (req, res) => {
                         if (supplierSn) trx.sn = supplierSn;
                         needsSave = true;
                     }                } catch (err) {
-                    console.error('[Digiflazz] Gagal sinkron status/SN transaksi:', err.message);
+                    console.error(`[${trx.supplier || 'Supplier'}] Gagal sinkron status/SN transaksi:`, err.message);
                 }
             }));
             if (needsSave) saveDB(db);
