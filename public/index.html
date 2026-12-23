@@ -204,6 +204,7 @@
                         <button onclick="switchCategory('ecourse')" id="btnCatEcourse" class="cat-pill snap-start shrink-0"><i class="fas fa-graduation-cap text-blue-500"></i> Ecourse</button>
                         <button onclick="switchCategory('template')" id="btnCatTemplate" class="cat-pill snap-start shrink-0"><i class="fas fa-file-code text-orange-400"></i> Template</button>
                         <button onclick="switchCategory('aplikasi')" id="btnCatAplikasi" class="cat-pill snap-start shrink-0"><i class="fab fa-android text-green-500"></i> Aplikasi</button>
+                        <button onclick="switchCategory('film')" id="btnCatFilm" class="cat-pill snap-start shrink-0"><i class="fas fa-film text-purple-400"></i> Film</button>
                     </div>
                     <div id="categoryScrollHint" class="md:hidden pointer-events-none absolute right-0 top-0 bottom-2 flex items-center pl-5 pr-1 bg-gradient-to-l from-[#0b101e] via-[#0b101e]/95 to-transparent text-blue-300 transition-opacity duration-300">
                         <i class="fas fa-chevron-right text-sm animate-pulse drop-shadow"></i>
@@ -509,6 +510,9 @@
                                 <option value="ecourse">Ecourse</option>
                                 <option value="template">Template</option>
                                 <option value="aplikasi">Aplikasi</option>
+                        <option value="film">Film</option>
+                        <option value="film">Film</option>
+                                <option value="film">Film</option>
                             </select>
                         </div>
                         <div>
@@ -1002,7 +1006,7 @@
 
             // Search Digital
             let digiFound = false;
-            ['ebook', 'ecourse', 'template', 'aplikasi'].forEach(cat => {
+            ['ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(cat => {
                 categoriesData[cat].forEach(item => {
                     if (item.name.toLowerCase().includes(query)) {
                         digiFound = true;
@@ -1129,7 +1133,7 @@
                 window.twidyPopularProductIds = Array.isArray(json.popularProductIds) ? json.popularProductIds.map(String) : [];
                 renderHomePopularDigitalProducts();
 
-                ['ebook', 'ecourse', 'template', 'aplikasi'].forEach(cat => {
+                ['ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(cat => {
                     const filtered = allDigitalProducts.filter(p => p.category === cat);
                     categoriesData[cat] = filtered.map(p => ({
                         id: p.id,
@@ -1144,7 +1148,7 @@
                     }));
                 });
 
-                if(['ebook', 'ecourse', 'template', 'aplikasi'].includes(currentCategory)) {
+                if(['ebook', 'ecourse', 'template', 'aplikasi', 'film'].includes(currentCategory)) {
                     renderDigitalCards(currentCategory);
                 }
             } catch(e) { console.error('Fetch digital timeout/error', e); }
@@ -1155,7 +1159,7 @@
             if (pathSegments.length > 0) {
                 const targetSlug = pathSegments[pathSegments.length - 1];
                 
-                for (let cat of ['ebook', 'ecourse', 'template', 'aplikasi']) {
+                for (let cat of ['ebook', 'ecourse', 'template', 'aplikasi', 'film']) {
                     const found = categoriesData[cat].find(p => p.slug === targetSlug);
                     if (found) {
                         switchCategory(cat);
@@ -1190,7 +1194,7 @@
                 updateBottomNavActiveState('home');
 
                 currentCategory = null;
-                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi'].forEach(c => {
+                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film', 'film'].forEach(c => {
                     const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                     if (btn) btn.classList.remove('active');
                 });
@@ -1317,12 +1321,12 @@
             if (popularSection) popularSection.classList.add('hidden');
 
             // Tidak ada kategori aktif saat landing; status aktif hanya setelah chip diklik.
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi'].forEach(c => {
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film', 'film'].forEach(c => {
                 const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                 if (btn) btn.classList.toggle('active', c === cat);
             });
 
-            const isDigital = ['ebook', 'ecourse', 'template', 'aplikasi'].includes(cat);
+            const isDigital = ['ebook', 'ecourse', 'template', 'aplikasi', 'film'].includes(cat);
             if (isDigital) {
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.remove('hidden');
@@ -1429,7 +1433,7 @@
                 digitalCart.push({ id, name, price, downloadUrl, img });
             }
             updateFloatingCartBtn();
-            if (['ebook', 'ecourse', 'template', 'aplikasi'].includes(currentCategory)) {
+            if (['ebook', 'ecourse', 'template', 'aplikasi', 'film'].includes(currentCategory)) {
                 renderDigitalCards(currentCategory);
             }
         }
@@ -1485,7 +1489,7 @@
             digitalCart.splice(index, 1);
             updateFloatingCartBtn();
             renderCartModal();
-            if (['ebook', 'ecourse', 'template', 'aplikasi'].includes(currentCategory)) {
+            if (['ebook', 'ecourse', 'template', 'aplikasi', 'film'].includes(currentCategory)) {
                 renderDigitalCards(currentCategory);
             }
         }
@@ -1617,14 +1621,14 @@
                     closeDigitalCart();
                     digitalCart = [];
                     updateFloatingCartBtn();
-                    if (['ebook', 'ecourse', 'template', 'aplikasi'].includes(currentCategory)) renderDigitalCards(currentCategory);
+                    if (['ebook', 'ecourse', 'template', 'aplikasi', 'film'].includes(currentCategory)) renderDigitalCards(currentCategory);
                     showDirectQrisPayment(data, 'digital');
                 } else if (data.token) {
                     closeDigitalCart();
                     digitalCart = [];
                     updateFloatingCartBtn();
                     
-                    if (['ebook', 'ecourse', 'template', 'aplikasi'].includes(currentCategory)) {
+                    if (['ebook', 'ecourse', 'template', 'aplikasi', 'film'].includes(currentCategory)) {
                         renderDigitalCards(currentCategory);
                     }
 
@@ -2414,7 +2418,7 @@
                             image: String(pick(mapped, ['image','gambar','imageurl','urlgambar']) || '').trim()
                         };
                     }).filter(product => product.name || product.category || product.downloadUrl);
-                    const allowedCategories = ['ebook', 'ecourse', 'template', 'aplikasi'];
+                    const allowedCategories = ['ebook', 'ecourse', 'template', 'aplikasi', 'film'];
                     const invalid = products.findIndex(p => !allowedCategories.includes(p.category) || !p.name || !Number.isSafeInteger(p.price) || p.price <= 0 || !p.downloadUrl || p.downloadUrl === '#');
                     if (invalid !== -1) throw new Error('Baris produk ke-' + (invalid + 2) + ' tidak valid. Periksa category, name, price, dan downloadUrl.');
                 }
@@ -2429,7 +2433,7 @@
                 if (data.success) {
                     alert(data.message);
                     fileInput.value = '';
-                    fetchDigitalProducts().then(() => { loadAdminProducts(); if(['ebook','ecourse','template','aplikasi'].includes(currentCategory)) renderDigitalCards(currentCategory); });
+                    fetchDigitalProducts().then(() => { loadAdminProducts(); if(['ebook','ecourse','template','aplikasi','film'].includes(currentCategory)) renderDigitalCards(currentCategory); });
                 } else { alert(data.message || 'Gagal mengimpor produk.'); }
             } catch (err) {
                 alert('Gagal membaca file: ' + err.message);
@@ -2463,12 +2467,12 @@
         async function bulkEditDigitalProducts() {
             const ids = getSelectedDigitalIds();
             if (!ids.length) return alert('Pilih minimal satu produk terlebih dahulu.');
-            const category = prompt('Kategori baru (ebook/ecourse/template/aplikasi). Kosong = tidak diubah:') || '';
+            const category = prompt('Kategori baru (ebook/ecourse/template/aplikasi/film). Kosong = tidak diubah:') || '';
             const description = prompt('Deskripsi baru untuk semua produk terpilih. Kosong = tidak diubah:');
             const pricePercentText = prompt('Ubah harga dalam persen (contoh 10 atau -10). Kosong = tidak diubah:') || '';
             const updates = {};
             if (category.trim()) {
-                if (!['ebook','ecourse','template','aplikasi'].includes(category.trim().toLowerCase())) return alert('Kategori tidak valid.');
+                if (!['ebook','ecourse','template','aplikasi','film'].includes(category.trim().toLowerCase())) return alert('Kategori tidak valid.');
                 updates.category = category.trim().toLowerCase();
             }
             if (description !== null && description.trim() !== '') updates.description = description.trim();
@@ -2499,7 +2503,7 @@
                     if(cartIndex > -1) digitalCart.splice(cartIndex, 1);
                     updateFloatingCartBtn();
                     
-                    fetchDigitalProducts().then(() => { loadAdminProducts(); if(['ebook','ecourse','template','aplikasi'].includes(currentCategory)) renderDigitalCards(currentCategory); });
+                    fetchDigitalProducts().then(() => { loadAdminProducts(); if(['ebook','ecourse','template','aplikasi','film'].includes(currentCategory)) renderDigitalCards(currentCategory); });
                 }
             } catch(e) { alert('Gagal menghapus produk.'); }
         }
