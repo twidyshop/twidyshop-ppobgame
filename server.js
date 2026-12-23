@@ -389,7 +389,7 @@ const HAYBI_EMONEY_BRANDS = [
 function detectHaybiEmoneyBrand(product) {
     const sku = String(product.kode_produk || product.kode || product.buyer_sku_code || product.id || '');
     const name = String(product.nama_produk || product.nama || product.product_name || product.produk || '');
-    const brandInfo = String(product.brand || product.operator || product.kategori || '');
+    const brandInfo = [product.brand, product.operator, product.kategori].filter(Boolean).join(' ');
     const haybiText = (sku + ' ' + name + ' ' + brandInfo).toUpperCase();
     const match = HAYBI_EMONEY_BRANDS.find(item => item.pattern.test(haybiText));
     return match ? { sku, name, brand: match.brand } : null;
@@ -841,7 +841,7 @@ app.post('/api/webhook', async (req, res) => {
                 const supplierSn = String(result.sn || result.pesan || result.message || '').trim();
                 if (supplierSn) trx.sn = supplierSn;
                 else if (trx.status === 'DIPROSES') trx.sn = 'Diproses (menunggu pembaruan status Haybi).';
-                else if (trx.status === 'SUKSES') trx.sn = 'Transaksi berhasil; SN menunggu pembaruan.';
+                else if (trx.status === 'SUKSES') trx.sn = 'Diproses (Menunggu Pembaruan)';
                 else trx.sn = 'Transaksi gagal.';
                 saveDB(db);
             } catch (err) {
