@@ -418,7 +418,7 @@ async function refreshHaybiProducts(force = false) {
         const detected = detectHaybiEmoneyBrand(item || {});
         if (!detected) return null;
         const rawCost = item.harga ?? item.price ?? item.selling_price ?? item.hargadasar;
-        const cost = Number(String(rawCost ?? '').replace(/[^0-9.-]/g, ''));
+        const cost = Number(String(rawCost ?? '').replace(/[^0-9]/g, ''));
         if (!Number.isSafeInteger(cost) || cost <= 0 || !detected.name.trim() || !detected.sku.trim()) return null;
         const inactive = item.aktif === false || item.status === false ||
             ['0', 'off', 'nonaktif', 'gangguan', 'tidak tersedia'].includes(String(item.status || '').trim().toLowerCase());
