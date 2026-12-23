@@ -506,12 +506,10 @@
                         <div>
                             <label class="block text-xs text-textMuted mb-1">Kategori</label>
                             <select id="newCat" class="w-full bg-bgCard p-2.5 rounded-lg border border-borderDim text-xs text-white">
-                                <option value="ebook">Ebook</option>
+                                                                <option value="ebook">Ebook</option>
                                 <option value="ecourse">Ecourse</option>
                                 <option value="template">Template</option>
                                 <option value="aplikasi">Aplikasi</option>
-                        <option value="film">Film</option>
-                        <option value="film">Film</option>
                                 <option value="film">Film</option>
                             </select>
                         </div>
@@ -689,10 +687,11 @@
                 <div>
                     <label class="block text-xs text-textMuted mb-1">Kategori</label>
                     <select id="editProdCat" class="w-full bg-bgInput p-2.5 rounded-lg border border-borderDim text-xs text-white">
-                        <option value="ebook">Ebook</option>
-                        <option value="ecourse">Ecourse</option>
-                        <option value="template">Template</option>
-                        <option value="aplikasi">Aplikasi</option>
+                                                        <option value="ebook">Ebook</option>
+                                <option value="ecourse">Ecourse</option>
+                                <option value="template">Template</option>
+                                <option value="aplikasi">Aplikasi</option>
+                                <option value="film">Film</option>
                     </select>
                 </div>
                 <div>
@@ -1194,7 +1193,7 @@
                 updateBottomNavActiveState('home');
 
                 currentCategory = null;
-                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film', 'film'].forEach(c => {
+                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
                     const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                     if (btn) btn.classList.remove('active');
                 });
@@ -1321,7 +1320,7 @@
             if (popularSection) popularSection.classList.add('hidden');
 
             // Tidak ada kategori aktif saat landing; status aktif hanya setelah chip diklik.
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film', 'film'].forEach(c => {
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
                 const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                 if (btn) btn.classList.toggle('active', c === cat);
             });
