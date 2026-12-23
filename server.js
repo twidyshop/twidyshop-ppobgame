@@ -588,7 +588,8 @@ app.get('/api/transactions', async (req, res) => {
                         trx.status = 'DIPROSES';
                         if (supplierSn) trx.sn = supplierSn;
                         needsSave = true;
-                    }                } catch (err) {
+                    }
+                } catch (err) {
                     console.error(`[${trx.supplier || 'Supplier'}] Gagal sinkron status/SN transaksi:`, err.message);
                 }
             }));
