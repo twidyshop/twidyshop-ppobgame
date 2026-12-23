@@ -861,7 +861,7 @@ app.post('/api/webhook', async (req, res) => {
             return res.status(200).send('OK');
         }
 
-        const user = process.env.DIGIFLAZZ_USERNAME;        const user = process.env.DIGIFLAZZ_USERNAME;
+        const user = process.env.DIGIFLAZZ_USERNAME;
         const key = process.env.DIGIFLAZZ_API_KEY;
         if (!user || !key) {
             trx.status = 'DIPROSES';
