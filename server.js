@@ -21,6 +21,7 @@ app.use(express.static('public', {
 
 const dbFile = path.join(__dirname, 'transactions.json');
 const digitalDbFile = path.join(__dirname, 'digital_products.json');
+const popularProductsFile = path.join(__dirname, 'popular_products.json');
 
 
 const readDB = () => {
@@ -177,7 +178,30 @@ async function sendEmailReceipt(trx, targetEmail) {
 // --- FITUR PRODUK DIGITAL & ADMIN ---
 app.get('/api/digital-products', (req, res) => {
     const safeProducts = readDigitalDB().map(({ downloadUrl, ...product }) => product);
-    res.json({ data: safeProducts });
+    let popularProductIds = [];
+    try {
+        const saved = JSON.parse(fs.readFileSync(popularProductsFile, 'utf8'));
+        popularProductIds = Array.isArray(saved.productIds) ? saved.productIds.map(String) : [];
+    } catch (_) {}
+    res.json({ data: safeProducts, popularProductIds });
+});
+app.get('/api/admin/popular-products', requireAdmin, (req, res) => {
+    try {
+        const saved = JSON.parse(fs.readFileSync(popularProductsFile, 'utf8'));
+        return res.json({ success: true, productIds: Array.isArray(saved.productIds) ? saved.productIds.map(String) : [] });
+    } catch (_) {
+        return res.json({ success: true, productIds: [] });
+    }
+});
+app.put('/api/admin/popular-products', requireAdmin, (req, res) => {
+    const ids = Array.isArray(req.body?.productIds) ? req.body.productIds.map(String) : [];
+    if (ids.length > 24 || ids.some(id => id.length > 120)) {
+        return res.status(400).json({ success: false, message: 'Pilihan maksimal 24 produk.' });
+    }
+    const existing = new Set(readDigitalDB().map(p => String(p.id)));
+    const unique = [...new Set(ids)].filter(id => existing.has(id));
+    fs.writeFileSync(popularProductsFile, JSON.stringify({ productIds: unique }, null, 2));
+    return res.json({ success: true, productIds: unique, message: 'Produk populer berhasil disimpan.' });
 });
 app.get('/api/admin/products', requireAdmin, (req, res) => {
     res.json({ data: readDigitalDB() });
