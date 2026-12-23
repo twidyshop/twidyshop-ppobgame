@@ -386,6 +386,31 @@ const HAYBI_EMONEY_BRANDS = [
     { brand: 'Sakuku', pattern: /(^|[^A-Z])SAKUKU([^A-Z]|$)/ }
 ];
 
+// Produk E-Money dengan nominal input/bebas nominal tidak boleh masuk katalog.
+function isHaybiFlexibleNominal(product) {
+    const fields = [
+        product.kode_produk, product.kode, product.buyer_sku_code, product.id,
+        product.nama_produk, product.nama, product.product_name, product.produk,
+        product.brand, product.operator, product.kategori, product.category,
+        product.tipe, product.type, product.jenis, product.description,
+        product.keterangan, product.note, product.nominal
+    ];
+    const descriptor = fields.filter(value => value !== null && value !== undefined)
+        .map(value => String(value)).join(' ').toUpperCase();
+
+    const explicitFlags = [
+        product.is_custom_nominal, product.custom_nominal, product.nominal_bebas,
+        product.bebas_nominal, product.is_open_nominal, product.open_nominal,
+        product.flexible_nominal
+    ];
+    const flagged = explicitFlags.some(value =>
+        value === true || value === 1 ||
+        ['1', 'true', 'yes', 'ya', 'bebas', 'custom', 'open'].includes(String(value ?? '').trim().toLowerCase())
+    );
+
+    return flagged || /\\b(?:BEBAS\\s*NOMINAL|NOMINAL\\s*BEBAS|CUSTOM\\s*NOMINAL|OPEN\\s*NOMINAL|INPUT\\s*NOMINAL|ISI\\s*NOMINAL|NOMINAL\\s*SESUAI|SESUAI\\s*NOMINAL|FLEXIBLE\\s*NOMINAL|ANY\\s*NOMINAL|DENOMINASI\\s*BEBAS)\\b/.test(descriptor);
+}
+
 function detectHaybiEmoneyBrand(product) {
     const sku = String(product.kode_produk || product.kode || product.buyer_sku_code || product.id || '');
     const name = String(product.nama_produk || product.nama || product.product_name || product.produk || '');
@@ -425,6 +450,8 @@ async function refreshHaybiProducts(force = false) {
     const raw = response.data?.data || response.data;
     const rows = Array.isArray(raw) ? raw : (Array.isArray(raw?.produk) ? raw.produk : []);
     const products = rows.map(item => {
+        // Filter di server: produk bebas nominal tidak dikirim ke katalog dan tidak lolos validasi checkout.
+        if (isHaybiFlexibleNominal(item || {})) return null;
         const detected = detectHaybiEmoneyBrand(item || {});
         if (!detected) return null;
         const rawCost = item.harga ?? item.price ?? item.selling_price ?? item.hargadasar;
