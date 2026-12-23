@@ -418,8 +418,9 @@ function detectHaybiProduct(product) {
     const haybiText = (sku + ' ' + name + ' ' + brandInfo).toUpperCase();
     const emoneyMatch = HAYBI_EMONEY_BRANDS.find(item => item.pattern.test(haybiText));
     if (emoneyMatch) return { sku, name, brand: emoneyMatch.brand };
-    // Roblox saja yang dialihkan ke Haybi; produk game lainnya tetap Digiflazz.
+    // Hanya Roblox dan Magic Chess GoGo yang dialihkan ke Haybi.
     if (/\b(?:ROBLOX|ROBUX)\b/.test(haybiText)) return { sku, name, brand: 'Roblox' };
+    if (/MAGIC[\s_-]*CHESS[\s_-]*GO[\s_-]*GO/.test(haybiText)) return { sku, name, brand: 'Magic Chess GoGo' };
     return null;
 }
 
@@ -489,16 +490,26 @@ function isRobloxBrand(brand) {
     return /\b(?:ROBLOX|ROBUX)\b/i.test(String(brand || ''));
 }
 
-function isHaybiSupportedBrand(brand) {
-    return isEmoneyBrand(brand) || isRobloxBrand(brand);
+function isMagicChessGoGoProduct(product) {
+    const descriptor = typeof product === 'string'
+        ? product
+        : [product?.brand, product?.product_name, product?.nama_produk, product?.name, product?.buyer_sku_code]
+            .filter(Boolean).join(' ');
+    return /MAGIC[\s_-]*CHESS[\s_-]*GO[\s_-]*GO/i.test(String(descriptor));
+}
+
+function isHaybiSupportedProduct(product) {
+    return isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
 }
 
 // --- KATALOG PRODUK: DIGIFLAZZ + HAYBI KHUSUS E-MONEY ---
 app.get('/api/products', async (req, res) => {
     try {
         const digiProducts = await refreshDigiflazzProducts();
-        // E-Money dan Roblox khusus Haybi. Game selain Roblox tetap dari Digiflazz.
-        const digiflazzNonEmoney = digiProducts.filter(product => !isEmoneyBrand(product.brand) && !isRobloxBrand(product.brand));
+        // E-Money, Roblox, dan Magic Chess GoGo khusus Haybi. Game lainnya tetap Digiflazz.
+        const digiflazzNonEmoney = digiProducts.filter(product =>
+            !isEmoneyBrand(product.brand) && !isRobloxBrand(product.brand) && !isMagicChessGoGoProduct(product)
+        );
         let haybiProducts = [];
         try {
             haybiProducts = await refreshHaybiProducts();
@@ -729,7 +740,7 @@ app.post('/api/checkout', async (req, res) => {
           console.error('[Checkout] Gagal memperbarui pricelist Haybi:', refreshError.message);
           return res.status(503).json({ message: 'Harga E-Money sedang tidak dapat diperbarui. Silakan coba lagi.' });
         }
-        if (!product || !isHaybiSupportedBrand(product.brand)) return res.status(400).json({ message: 'Produk Haybi tidak ditemukan atau tidak tersedia. Muat ulang halaman.' });
+        if (!product || !isHaybiSupportedProduct(product)) return res.status(400).json({ message: 'Produk Haybi tidak ditemukan atau tidak tersedia. Muat ulang halaman.' });
       } else {
         let checkoutProducts;
         try {
@@ -738,7 +749,7 @@ app.post('/api/checkout', async (req, res) => {
           console.error('[Checkout] Gagal memperbarui pricelist Digiflazz:', refreshError.message);
           return res.status(503).json({ message: 'Harga produk sedang tidak dapat diperbarui. Silakan coba lagi beberapa saat.' });
         }
-        product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && p.buyer_product_status !== false && !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand));
+        product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && p.buyer_product_status !== false && !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
       if (body.customNominal !== undefined && body.customNominal !== null && body.customNominal !== '') {
