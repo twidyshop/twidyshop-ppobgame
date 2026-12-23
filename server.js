@@ -408,7 +408,7 @@ function isHaybiFlexibleNominal(product) {
         ['1', 'true', 'yes', 'ya', 'bebas', 'custom', 'open'].includes(String(value ?? '').trim().toLowerCase())
     );
 
-    return flagged || /\\b(?:BEBAS\\s*NOMINAL|NOMINAL\\s*BEBAS|CUSTOM\\s*NOMINAL|OPEN\\s*NOMINAL|INPUT\\s*NOMINAL|ISI\\s*NOMINAL|NOMINAL\\s*SESUAI|SESUAI\\s*NOMINAL|FLEXIBLE\\s*NOMINAL|ANY\\s*NOMINAL|DENOMINASI\\s*BEBAS)\\b/.test(descriptor);
+    return flagged || /\b(?:BEBAS\s*NOMINAL|NOMINAL\s*BEBAS|CUSTOM\s*NOMINAL|OPEN\s*NOMINAL|INPUT\s*NOMINAL|ISI\s*NOMINAL|NOMINAL\s*SESUAI|SESUAI\s*NOMINAL|FLEXIBLE\s*NOMINAL|ANY\s*NOMINAL|DENOMINASI\s*BEBAS)\b/.test(descriptor);
 }
 
 function detectHaybiEmoneyBrand(product) {
