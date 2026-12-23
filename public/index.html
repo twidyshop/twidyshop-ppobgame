@@ -195,7 +195,7 @@
                 <h2 class="text-base md:text-xl font-bold text-white mb-3">Kategori Layanan</h2>
                 <div class="relative">
                     <div id="serviceCategoryScroller" class="flex overflow-x-auto gap-2 md:gap-3 pb-2 hide-scrollbar snap-x pr-8 md:pr-0">
-                        <button onclick="switchCategory('game')" id="btnCatGame" class="cat-pill snap-start shrink-0 active"><i class="fas fa-gamepad text-blue-400"></i> Game</button>
+                        <button onclick="switchCategory('game')" id="btnCatGame" class="cat-pill snap-start shrink-0"><i class="fas fa-gamepad text-blue-400"></i> Game</button>
                         <button onclick="switchCategory('pulsa')" id="btnCatPulsa" class="cat-pill snap-start shrink-0"><i class="fas fa-mobile-alt text-cyan-400"></i> Pulsa</button>
                         <button onclick="switchCategory('emoney')" id="btnCatEmoney" class="cat-pill snap-start shrink-0"><i class="fas fa-wallet text-green-400"></i> E-Money</button>
                         <button onclick="switchCategory('pln')" id="btnCatPln" class="cat-pill snap-start shrink-0"><i class="fas fa-bolt text-yellow-400"></i> Token PLN & Stream</button>
@@ -1084,31 +1084,37 @@
             if (!section || !grid) return;
             const ids = Array.isArray(window.twidyPopularProductIds) ? window.twidyPopularProductIds : [];
             const products = ids.map(id => allDigitalProducts.find(p => String(p.id) === String(id))).filter(p => p && p.isActive !== false);
+
             if (!products.length) {
                 section.classList.add('hidden');
                 grid.innerHTML = '';
                 return;
             }
-            section.classList.remove('hidden');
+
+            // Gunakan desain kartu yang sama persis dengan katalog Produk Digital.
             grid.innerHTML = products.map(item => {
-                const image = item.image || '';
-                const safeId = String(item.id).replace(/\\/g, '').replace(/'/g, "\\'");
-                const safeName = String(item.name || '').replace(/\\/g, '').replace(/'/g, "\\'");
+                const cat = String(item.category || 'ebook').toLowerCase();
+                const inCart = digitalCart.find(c => String(c.id) === String(item.id));
+                const btnText = inCart ? '<i class="fas fa-check"></i> Sudah di Keranjang' : '<i class="fas fa-shopping-cart"></i> Beli';
+                const btnColor = inCart ? 'bg-green-600/10 text-green-400 border border-green-500/20' : 'bg-blue-600/10 text-blue-400 hover:bg-blue-600 hover:text-white border border-blue-500/20';
+                const image = item.image || 'data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'300\\' height=\\'200\\'><rect width=\\'100%\\' height=\\'100%\\' fill=\\'%23131b2f\\'/></svg>';
                 return `
-                <article class="bg-bgCard rounded-2xl border border-borderDim p-2.5 md:p-3 flex gap-2.5 md:gap-3 min-w-0 hover:border-blue-500/60 transition cursor-pointer" onclick="openProductModal('${item.category}', '${safeId}')">
-                    <div class="w-[38%] max-w-[112px] shrink-0 aspect-square rounded-xl overflow-hidden bg-bgInput">
-                        <img src="${image}" alt="${String(item.name || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" class="w-full h-full object-cover" loading="lazy" onerror="this.style.display='none'">
+                <div class="bg-bgCard rounded-2xl border border-borderDim p-3 flex flex-col hover:border-blue-500 transition-all shadow-sm cursor-pointer group" onclick="openProductModal('${cat}', '${item.id}')">
+                    <div class="relative w-full aspect-[4/3] rounded-xl overflow-hidden mb-3 bg-bgInput">
+                        <img src="${image}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" onerror="this.style.display='none'">
+                        <span class="absolute top-2 left-2 bg-black/60 backdrop-blur-md border border-white/20 text-white text-[9px] font-bold px-2 py-0.5 rounded-md uppercase">${cat}</span>
                     </div>
-                    <div class="min-w-0 flex-1 flex flex-col">
-                        <h3 class="text-[11px] md:text-sm font-bold text-white leading-snug line-clamp-2">${item.name || 'Produk Digital'}</h3>
-                        <p class="hidden sm:block text-[10px] md:text-xs text-textMuted line-clamp-2 mt-1">${item.description || ''}</p>
-                        <div class="mt-auto pt-2 flex items-center justify-between gap-1">
-                            <span class="text-[11px] md:text-sm font-extrabold text-blue-400 whitespace-nowrap">Rp ${Number(item.price || 0).toLocaleString('id-ID')}</span>
-                            <button type="button" onclick="event.stopPropagation(); toggleCartItem('${safeId}', '${safeName}', ${Number(item.price)||0}, '', '${String(image).replace(/'/g, "\\'")}')" class="shrink-0 rounded-lg border border-blue-500/30 bg-blue-600/10 px-2 py-1.5 text-[10px] font-bold text-blue-300 hover:bg-blue-600 hover:text-white"><i class="fas fa-shopping-cart"></i> Beli</button>
-                        </div>
+                    <h3 class="font-bold text-white text-xs md:text-sm mb-1 line-clamp-2 group-hover:text-blue-400 transition">${item.name || ''}</h3>
+                    <p class="text-[10px] md:text-xs text-textMuted line-clamp-2 mb-3">${item.description || ''}</p>
+                    <div class="mt-auto flex items-center justify-between pt-3 border-t border-borderDim/50">
+                        <div class="font-extrabold text-blue-400 text-xs md:text-sm">Rp ${Number(item.price || 0).toLocaleString('id-ID')}</div>
+                        <button onclick="event.stopPropagation(); toggleCartItem('${item.id}', '${String(item.name || '').replace(/'/g, "\\'")}', ${Number(item.price || 0)}, '', '${String(image).replace(/'/g, "\\'")}')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] md:text-xs font-bold transition-colors ${btnColor}">
+                            ${btnText}
+                        </button>
                     </div>
-                </article>`;
+                </div>`;
             }).join('');
+            section.classList.remove('hidden');
         }
 
         async function fetchDigitalProducts() {
@@ -1175,17 +1181,27 @@
         function navigate(viewName) {
             ['topup', 'riwayat', 'nontondrama', 'bacakomik', 'twidytools', 'panduan', 'admin'].forEach(v => {
                 const el = document.getElementById('view-' + v);
-                if(el) el.classList.add('hidden');
+                if (el) el.classList.add('hidden');
             });
-            
-            if(viewName === 'home' || viewName === 'topup') {
+
+            if (viewName === 'home' || viewName === 'topup') {
                 document.getElementById('view-topup').classList.remove('hidden');
                 history.pushState({}, '', '/');
                 updateBottomNavActiveState('home');
+
+                currentCategory = null;
+                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi'].forEach(c => {
+                    const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
+                    if (btn) btn.classList.remove('active');
+                });
+                document.getElementById('ppobLayout').classList.add('hidden');
+                document.getElementById('digitalLayout').classList.add('hidden');
+                document.getElementById('homePopularDigitalSection').classList.remove('hidden');
+                renderHomePopularDigitalProducts();
             } else {
                 const targetView = document.getElementById('view-' + viewName);
-                if(targetView) targetView.classList.remove('hidden');
-                if(viewName === 'admin') loadAdminProducts();
+                if (targetView) targetView.classList.remove('hidden');
+                if (viewName === 'admin') loadAdminProducts();
                 history.pushState({}, '', '/' + viewName);
                 updateBottomNavActiveState(viewName);
             }
@@ -1297,33 +1313,27 @@
 
         function switchCategory(cat) {
             currentCategory = cat;
-            
-            // Handle Pill styling (Tlibrary style)
+            const popularSection = document.getElementById('homePopularDigitalSection');
+            if (popularSection) popularSection.classList.add('hidden');
+
+            // Tidak ada kategori aktif saat landing; status aktif hanya setelah chip diklik.
             ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi'].forEach(c => {
                 const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
-                if(btn) {
-                    if (c === cat) {
-                        btn.classList.add('active');
-                    } else {
-                        btn.classList.remove('active');
-                    }
-                }
+                if (btn) btn.classList.toggle('active', c === cat);
             });
 
             const isDigital = ['ebook', 'ecourse', 'template', 'aplikasi'].includes(cat);
-            if(isDigital) {
+            if (isDigital) {
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.remove('hidden');
                 document.getElementById('digitalCategoryTitle').innerText = cat.toUpperCase();
                 renderDigitalCards(cat);
             } else {
-                document.getElementById('ppobLayout').classList.remove('hidden');
                 document.getElementById('digitalLayout').classList.add('hidden');
+                document.getElementById('ppobLayout').classList.remove('hidden');
                 renderSidebar();
-                
-                // Mencegah auto-select produk ketika memindah kategori
                 if (activeItem && categoriesData[cat].find(i => i.id === activeItem.id)) {
-                    // Jika produk yang dipilih sebelumnya masih ada dalam kategori ini, biarkan aktif
+                    // Pertahankan pilihan yang masih sesuai kategori.
                 } else {
                     activeItem = null;
                     document.getElementById('activeSelectionState').classList.add('hidden');
