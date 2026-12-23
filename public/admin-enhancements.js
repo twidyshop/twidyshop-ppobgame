@@ -126,6 +126,7 @@
     }
   }
 
+  const originalAdminProductList = window.renderAdminProductList;
   window.renderAdminProductList = function() {
     const box=$('adminProductList'); if(!box)return;
     const q=($('adminProductSearch')?.value||'').trim().toLowerCase(), cat=$('adminProductCategoryFilter')?.value||'';
@@ -249,7 +250,49 @@
   };
 
   function bind() {
-    enhanceLayout(); addCostInputs();
+  let popularIds = [];
+  async function addPopularManager() {
+    const host = $('sellerProductsView');
+    if (!host || $('popularProductsManager')) return;
+    const panel = document.createElement('section');
+    panel.id = 'popularProductsManager';
+    panel.className = 'rounded-xl border border-borderDim bg-bgInput p-4 space-y-3';
+    panel.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-white"><i class="fas fa-fire text-orange-400 mr-1"></i> Produk Digital Populer di Homepage</h3><p class="mt-1 text-[11px] text-textMuted">Centang produk yang ingin ditampilkan di homepage. Maksimal 24 produk.</p></div><span id="popularSelectedCount" class="text-xs text-blue-300">0 dipilih</span></div><input id="popularProductSearch" type="search" placeholder="Cari produk..." class="w-full rounded-lg border border-borderDim bg-bgCard p-2.5 text-xs text-white"><div id="popularProductChoices" class="max-h-80 space-y-2 overflow-y-auto"></div><button id="savePopularProducts" type="button" class="w-full rounded-lg bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-500">Simpan Produk Populer</button>';
+    host.appendChild(panel);
+    const token = sessionStorage.getItem('twidyAdminToken') || '';
+    try {
+      const res = await fetch('/api/admin/popular-products', {headers:{Authorization:'Bearer '+token}});
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.productIds)) popularIds = data.productIds.map(String);
+    } catch (_) {}
+    renderPopularChoices();
+    $('popularProductSearch').addEventListener('input', renderPopularChoices);
+    $('savePopularProducts').addEventListener('click', savePopularChoices);
+  }
+  function renderPopularChoices() {
+    const box=$('popularProductChoices'); if(!box)return;
+    const q=($('popularProductSearch')?.value||'').trim().toLowerCase();
+    const rows=allDigitalProducts.filter(p=>!q||[p.name,p.category,p.description].join(' ').toLowerCase().includes(q));
+    $('popularSelectedCount').textContent=popularIds.length+' dipilih';
+    box.innerHTML=rows.length?rows.map(p=>'<label class="flex items-center gap-3 rounded-lg border border-borderDim bg-bgCard p-2.5 text-xs"><input type="checkbox" class="popular-product-check h-4 w-4 accent-blue-500" value="'+esc(p.id)+'" '+(popularIds.includes(String(p.id))?'checked':'')+'><img src="'+esc(p.image||'')+'" class="h-10 w-10 rounded-lg object-cover" onerror="this.style.display=\'none\'"><span class="min-w-0 flex-1"><b class="block truncate text-white">'+esc(p.name)+'</b><span class="text-[10px] uppercase text-textMuted">'+esc(p.category)+'</span></span><span class="whitespace-nowrap text-blue-300">'+money(p.price)+'</span></label>').join(''):'<p class="py-5 text-center text-xs text-textMuted">Belum ada produk digital.</p>';
+    box.querySelectorAll('.popular-product-check').forEach(ch=>ch.addEventListener('change',()=>{
+      const id=String(ch.value);
+      if(ch.checked){if(popularIds.length>=24){ch.checked=false;alert('Maksimal 24 produk populer.');return;}if(!popularIds.includes(id))popularIds.push(id);}
+      else popularIds=popularIds.filter(x=>x!==id);
+      $('popularSelectedCount').textContent=popularIds.length+' dipilih';
+    }));
+  }
+  async function savePopularChoices() {
+    const btn=$('savePopularProducts'); if(!btn)return;
+    btn.disabled=true;btn.textContent='Menyimpan...';
+    try {
+      const res=await fetch('/api/admin/popular-products',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(sessionStorage.getItem('twidyAdminToken')||'')},body:JSON.stringify({productIds:popularIds})});
+      const data=await res.json();if(!res.ok||!data.success)throw new Error(data.message||'Gagal menyimpan.');
+      popularIds=data.productIds||popularIds;alert('Produk populer berhasil disimpan.'); 
+    } catch(e){alert(e.message||'Gagal menyimpan produk populer.');}
+    finally{btn.disabled=false;btn.textContent='Simpan Produk Populer';}
+  }
+    enhanceLayout(); addCostInputs(); addPopularManager();
     $('adminProductSearch')?.addEventListener('input',()=>{productPage=1;renderAdminProductList();});
     $('adminProductCategoryFilter')?.addEventListener('change',()=>{productPage=1;renderAdminProductList();});
     $('adminTxSearch')?.addEventListener('input',()=>{txPage=1;renderAdminTransactions();});
@@ -258,5 +301,5 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();
   const oldLogin=window.adminLogin;
-  if(typeof oldLogin==='function')window.adminLogin=async function(){await oldLogin();setTimeout(()=>{enhanceLayout();addCostInputs();},50);};
+  if(typeof oldLogin==='function')window.adminLogin=async function(){await oldLogin();setTimeout(()=>{enhanceLayout();addCostInputs();addPopularManager();},50);};
 })();
