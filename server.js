@@ -56,6 +56,8 @@ let snap = new midtransClient.Snap({
 
 let cachedProducts = null;
 let cacheTimestamp = 0;
+let cachedHaybiProducts = null;
+let haybiCacheTimestamp = 0;
 const CACHE_DURATION = 5 * 60 * 1000;
 const adminSessions = new Map();
 const pascaQuotes = new Map();
@@ -373,11 +375,89 @@ async function refreshDigiflazzProducts(force = false) {
     }
 }
 
-// --- KATALOG PRODUK: DIGIFLAZZ SAJA ---
+// Haybi hanya menjadi pemasok E-Money. Data produk dan harga selalu diambil dari server Haybi.
+const HAYBI_BASE_URL = 'https://haybi.id/api/h2h';
+const HAYBI_EMONEY_BRANDS = [
+    { brand: 'GO PAY', pattern: /(^|[^A-Z])GO[\s_-]*PAY([^A-Z]|$)/ },
+    { brand: 'OVO', pattern: /(^|[^A-Z])OVO([^A-Z]|$)/ },
+    { brand: 'DANA', pattern: /(^|[^A-Z])DANA([^A-Z]|$)/ },
+    { brand: 'SHOPEE PAY', pattern: /SHOPEE[\s_-]*PAY/ },
+    { brand: 'LINKAJA', pattern: /LINK[\s_-]*AJA/ },
+    { brand: 'Sakuku', pattern: /(^|[^A-Z])SAKUKU([^A-Z]|$)/ }
+];
+
+function detectHaybiEmoneyBrand(product) {
+    const sku = String(product.kode_produk || product.kode || product.buyer_sku_code || product.id || '');
+    const name = String(product.nama_produk || product.nama || product.product_name || product.produk || '');
+    const brandInfo = String(product.brand || product.operator || product.kategori || '');
+    const haybiText = (sku + ' ' + name + ' ' + brandInfo).toUpperCase();
+    const match = HAYBI_EMONEY_BRANDS.find(item => item.pattern.test(haybiText));
+    return match ? { sku, name, brand: match.brand } : null;
+}
+
+async function refreshHaybiProducts(force = false) {
+    const now = Date.now();
+    if (!force && cachedHaybiProducts && now - haybiCacheTimestamp <= CACHE_DURATION) return cachedHaybiProducts;
+    const username = String(process.env.HAYBI_USERNAME || '').trim();
+    const apiKey = String(process.env.HAYBI_API_KEY || '').trim();
+    if (!username || !apiKey) {
+        cachedHaybiProducts = [];
+        haybiCacheTimestamp = now;
+        return [];
+    }
+
+    const refId = `PRC-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const sign = crypto.createHash('md5').update(username + apiKey + refId).digest('hex');
+    const response = await axios.post(`${HAYBI_BASE_URL}/produk`, {
+        username, ref_id: refId, sign
+    }, { headers: { 'Content-Type': 'application/json' }, timeout: 15000 });
+
+    const raw = response.data?.data || response.data;
+    const rows = Array.isArray(raw) ? raw : (Array.isArray(raw?.produk) ? raw.produk : []);
+    const products = rows.map(item => {
+        const detected = detectHaybiEmoneyBrand(item || {});
+        if (!detected) return null;
+        const rawCost = item.harga ?? item.price ?? item.selling_price ?? item.hargadasar;
+        const cost = Number(String(rawCost ?? '').replace(/[^0-9.-]/g, ''));
+        if (!Number.isSafeInteger(cost) || cost <= 0 || !detected.name.trim() || !detected.sku.trim()) return null;
+        const inactive = item.aktif === false || item.status === false ||
+            ['0', 'off', 'nonaktif', 'gangguan', 'tidak tersedia'].includes(String(item.status || '').trim().toLowerCase());
+        return {
+            buyer_sku_code: detected.sku,
+            product_name: detected.name.trim(),
+            brand: detected.brand,
+            supplier: 'haybi',
+            cost_price: cost,
+            price: calculateMargin(cost),
+            buyer_product_status: !inactive,
+            note: item.keterangan || item.note || 'Tersedia'
+        };
+    }).filter(Boolean);
+
+    if (!products.length) throw new Error('Haybi tidak mengembalikan produk E-Money yang dikenali dengan harga valid.');
+    cachedHaybiProducts = products;
+    haybiCacheTimestamp = Date.now();
+    return products;
+}
+
+function isEmoneyBrand(brand) {
+    const value = String(brand || '').toUpperCase().replace(/[^A-Z]/g, '');
+    return ['GOPAY', 'OVO', 'DANA', 'SHOPEEPAY', 'LINKAJA', 'SAKUKU'].includes(value);
+}
+
+// --- KATALOG PRODUK: DIGIFLAZZ + HAYBI KHUSUS E-MONEY ---
 app.get('/api/products', async (req, res) => {
     try {
-        const products = await refreshDigiflazzProducts();
-        return res.json({ data: products });
+        const digiProducts = await refreshDigiflazzProducts();
+        const digiflazzNonEmoney = digiProducts.filter(product => !isEmoneyBrand(product.brand));
+        let haybiProducts = [];
+        try {
+            haybiProducts = await refreshHaybiProducts();
+        } catch (haybiError) {
+            // Gangguan Haybi tidak boleh mematikan katalog Digiflazz yang sudah berjalan.
+            console.error('[Haybi] Gagal memuat katalog E-Money:', haybiError.message);
+        }
+        return res.json({ data: [...digiflazzNonEmoney, ...haybiProducts] });
     } catch (err) {
         console.error('[Digiflazz] Gagal memuat pricelist:', err.message);
         return res.status(502).json({ message: 'Daftar produk Digiflazz gagal dimuat. Silakan coba lagi.' });
@@ -425,7 +505,7 @@ app.post('/api/inquiry-pasca', async (req, res) => {
     }
 });
 
-// --- FITUR AUTO-POLLING CEK STATUS REALTIME ---
+// --- FITUR AUTO-POLLING CEK STATUS REALTIME (Digiflazz dan Haybi) ---
 app.get('/api/transactions', async (req, res) => {
     try {
         let db = readDB();
@@ -446,12 +526,41 @@ app.get('/api/transactions', async (req, res) => {
         if (pendingTrx.length > 0) {
             await Promise.all(pendingTrx.map(async (trx) => {
                 try {
+                    if (!trx.product_code || !trx.order_id) return;
+                    trx.sn_last_checked_at = Date.now();
+                    needsSave = true;
+                    if (trx.supplier === 'haybi') {
+                        const username = process.env.HAYBI_USERNAME;
+                        const apiKey = process.env.HAYBI_API_KEY;
+                        if (!username || !apiKey) return;
+                        const sign = crypto.createHash('md5').update(username + apiKey + trx.order_id).digest('hex');
+                        const checkRes = await axios.post(`${HAYBI_BASE_URL}/cek-status`, {
+                            username, ref_id: trx.order_id, sign
+                        }, { timeout: 15000 });
+                        const result = checkRes.data?.data || checkRes.data || {};
+                        const status = String(result.status || '').toLowerCase();
+                        const rc = String(result.rc || '');
+                        const supplierSn = String(result.sn || result.pesan || result.message || '').trim();
+                        if (status === 'sukses' || status === 'success' || rc === '00') {
+                            trx.status = 'SUKSES';
+                            if (supplierSn) trx.sn = supplierSn;
+                            needsSave = true;
+                        } else if (status === 'gagal' || status === 'error' || rc === '02') {
+                            trx.status = 'GAGAL';
+                            if (supplierSn) trx.sn = supplierSn;
+                            else if (isMissingSupplierSn(trx.sn)) trx.sn = 'Transaksi gagal';
+                            needsSave = true;
+                        } else if (status === 'pending' || status === 'proses' || status === 'processing') {
+                            trx.status = 'DIPROSES';
+                            if (supplierSn) trx.sn = supplierSn;
+                            needsSave = true;
+                        }
+                        return;
+                    }
                     if (trx.supplier !== 'digiflazz') return;
                     const user = process.env.DIGIFLAZZ_USERNAME;
                     const key = process.env.DIGIFLAZZ_API_KEY;
-                    if (!user || !key || !trx.product_code || !trx.order_id) return;
-                    trx.sn_last_checked_at = Date.now();
-                    needsSave = true;
+                    if (!user || !key) return;
                     const sign = crypto.createHash('md5').update(user + key + trx.order_id).digest('hex');
                     const payload = {
                         username: user,
@@ -479,8 +588,7 @@ app.get('/api/transactions', async (req, res) => {
                         trx.status = 'DIPROSES';
                         if (supplierSn) trx.sn = supplierSn;
                         needsSave = true;
-                    }
-                } catch (err) {
+                    }                } catch (err) {
                     console.error('[Digiflazz] Gagal sinkron status/SN transaksi:', err.message);
                 }
             }));
@@ -560,24 +668,39 @@ app.post('/api/checkout', async (req, res) => {
     } else {
       const requestedCode = String(body.productCode || '');
       const requestedSupplier = String(body.supplier || 'digiflazz');
-      if (!requestedCode || requestedSupplier !== 'digiflazz') return res.status(400).json({ message: 'Produk atau supplier tidak valid.' });
-      // Refresh otomatis saat cache kedaluwarsa; pelanggan tidak perlu memuat ulang halaman.
-      let checkoutProducts;
-      try {
-        checkoutProducts = await refreshDigiflazzProducts();
-      } catch (refreshError) {
-        console.error('[Checkout] Gagal memperbarui pricelist Digiflazz:', refreshError.message);
-        return res.status(503).json({ message: 'Harga produk sedang tidak dapat diperbarui. Silakan coba lagi beberapa saat.' });
+      if (!requestedCode || !['digiflazz', 'haybi'].includes(requestedSupplier)) return res.status(400).json({ message: 'Produk atau supplier tidak valid.' });
+      let product;
+      if (requestedSupplier === 'haybi') {
+        if (!process.env.HAYBI_USERNAME || !process.env.HAYBI_API_KEY) return res.status(503).json({ message: 'Provider E-Money sedang tidak tersedia.' });
+        try {
+          const haybiProducts = await refreshHaybiProducts(true);
+          product = haybiProducts.find(p => String(p.buyer_sku_code) === requestedCode && p.supplier === 'haybi' && p.buyer_product_status !== false);
+        } catch (refreshError) {
+          console.error('[Checkout] Gagal memperbarui pricelist Haybi:', refreshError.message);
+          return res.status(503).json({ message: 'Harga E-Money sedang tidak dapat diperbarui. Silakan coba lagi.' });
+        }
+        if (!product || !isEmoneyBrand(product.brand)) return res.status(400).json({ message: 'Produk E-Money tidak ditemukan atau tidak tersedia. Muat ulang halaman.' });
+      } else {
+        let checkoutProducts;
+        try {
+          checkoutProducts = await refreshDigiflazzProducts();
+        } catch (refreshError) {
+          console.error('[Checkout] Gagal memperbarui pricelist Digiflazz:', refreshError.message);
+          return res.status(503).json({ message: 'Harga produk sedang tidak dapat diperbarui. Silakan coba lagi beberapa saat.' });
+        }
+        product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && p.buyer_product_status !== false && !isEmoneyBrand(p.brand));
+        if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
-      const product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === requestedSupplier && p.buyer_product_status !== false);
-      if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       if (body.customNominal !== undefined && body.customNominal !== null && body.customNominal !== '') {
         const nominal = Number(body.customNominal);
-        if (!String(product.product_name || '').toLowerCase().includes('bebas nominal') || !Number.isSafeInteger(nominal) || nominal < 1000 || nominal > 1000000) return res.status(400).json({ message: 'Nominal bebas tidak valid untuk produk ini.' });
+        if (requestedSupplier !== 'digiflazz' || !String(product.product_name || '').toLowerCase().includes('bebas nominal') || !Number.isSafeInteger(nominal) || nominal < 1000 || nominal > 1000000) return res.status(400).json({ message: 'Nominal bebas tidak valid untuk produk ini.' });
         finalCustomNominal = nominal;
         finalCostPrice = nominal;
         amount = nominal + Math.max(200, Math.min(500, Math.round(nominal * 0.01)));
-      } else { amount = Number(product.price); finalCostPrice = Number.isSafeInteger(Number(product.cost_price)) ? Number(product.cost_price) : null; }
+      } else {
+        amount = Number(product.price);
+        finalCostPrice = Number.isSafeInteger(Number(product.cost_price)) ? Number(product.cost_price) : null;
+      }
       if (!Number.isSafeInteger(amount) || amount <= 0) return res.status(400).json({ message: 'Harga produk tidak valid.' });
       originalProductName = `${product.brand ? product.brand + ' - ' : ''}${product.product_name || 'Produk'}`.substring(0, 120);
       finalProductCode = requestedCode; finalSupplier = requestedSupplier;
@@ -687,19 +810,57 @@ app.post('/api/webhook', async (req, res) => {
             return res.status(200).send("OK");
         }
 
-        // Pesanan lama dari supplier non-Digiflazz perlu pemeriksaan admin, jangan kirim SKU asing ke supplier.
+        trx.status = 'DIPROSES';
+        trx.sn = 'Pembayaran terkonfirmasi; pesanan sedang diteruskan ke provider.';
+        saveDB(db);
+
+        if (trx.supplier === 'haybi') {
+            const username = process.env.HAYBI_USERNAME;
+            const apiKey = process.env.HAYBI_API_KEY;
+            if (!username || !apiKey) {
+                trx.sn = 'Konfigurasi Haybi belum tersedia; transaksi perlu diperiksa admin.';
+                saveDB(db);
+                return res.status(503).send('Supplier configuration unavailable');
+            }
+            try {
+                const signHaybi = crypto.createHash('md5').update(username + apiKey + order_id).digest('hex');
+                const payloadHaybi = {
+                    username,
+                    ref_id: order_id,
+                    sign: signHaybi,
+                    produk: trx.product_code,
+                    no_tujuan: trx.target_id
+                };
+                const haybiRes = await axios.post(`${HAYBI_BASE_URL}/transaksi`, payloadHaybi, { timeout: 20000 });
+                const result = haybiRes.data?.data || haybiRes.data || {};
+                const status = String(result.status || '').toLowerCase();
+                const rc = String(result.rc || '');
+                if (status === 'sukses' || status === 'success' || rc === '00') trx.status = 'SUKSES';
+                else if (status === 'gagal' || status === 'error' || rc === '02') trx.status = 'GAGAL';
+                else trx.status = 'DIPROSES';
+                const supplierSn = String(result.sn || result.pesan || result.message || '').trim();
+                if (supplierSn) trx.sn = supplierSn;
+                else if (trx.status === 'DIPROSES') trx.sn = 'Diproses (menunggu pembaruan status Haybi).';
+                else if (trx.status === 'SUKSES') trx.sn = 'Transaksi berhasil; SN menunggu pembaruan.';
+                else trx.sn = 'Transaksi gagal.';
+                saveDB(db);
+            } catch (err) {
+                // Timeout tidak berarti transaksi gagal; jangan kirim ulang otomatis agar tidak dobel.
+                console.error('[Haybi] Respons transaksi belum dapat dipastikan:', err.message);
+                trx.status = 'DIPROSES';
+                trx.sn = 'Status belum terkonfirmasi; sistem akan mengecek ulang ke Haybi.';
+                saveDB(db);
+            }
+            return res.status(200).send('OK');
+        }
+
         if (trx.supplier !== 'digiflazz') {
-            trx.status = 'DIPROSES';
-            trx.sn = 'Pembayaran terkonfirmasi; pesanan lama dari supplier yang sudah dihentikan perlu pemeriksaan admin.';
+            trx.sn = 'Supplier transaksi tidak dikenali; perlu pemeriksaan admin.';
             saveDB(db);
             return res.status(200).send('OK');
         }
 
-        trx.status = 'DIPROSES';
-        saveDB(db);
-
-        // Semua topup dan PPOB diproses melalui Digiflazz saja.
-        const user = process.env.DIGIFLAZZ_USERNAME;
+        const user = process.env.DIGIFLAZZ_USERNAME;        const user = process.env.DIGIFLAZZ_USERNAME;
         const key = process.env.DIGIFLAZZ_API_KEY;
         if (!user || !key) {
             trx.status = 'DIPROSES';
