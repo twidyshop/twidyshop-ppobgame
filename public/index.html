@@ -1271,7 +1271,7 @@
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
             try {
-                // Semua produk topup dan PPOB berasal dari Digiflazz.
+                // Produk topup/PPOB dimuat dari backend; E-Money dapat berasal dari Haybi, layanan lain tetap Digiflazz.
                 const res = await fetch('/api/products', { signal: controller.signal });
                 if (!res.ok) throw new Error(`HTTP ${res.status} saat memuat produk`);
                 const data = await res.json();
