@@ -395,6 +395,16 @@ function detectHaybiEmoneyBrand(product) {
     return match ? { sku, name, brand: match.brand } : null;
 }
 
+function parseHaybiRupiah(value) {
+    if (typeof value === 'number') return Math.round(value);
+    const normalized = String(value ?? '').trim().replace(/[^0-9.,]/g, '');
+    if (!normalized) return NaN;
+    if (/^\\d{1,3}(?:\\.\\d{3})+$/.test(normalized)) return Number(normalized.replace(/\\./g, ''));
+    if (/^\\d{1,3}(?:,\\d{3})+$/.test(normalized)) return Number(normalized.replace(/,/g, ''));
+    const parsed = Number(normalized.replace(/,/g, '.'));
+    return Number.isFinite(parsed) ? Math.round(parsed) : NaN;
+}
+
 async function refreshHaybiProducts(force = false) {
     const now = Date.now();
     if (!force && cachedHaybiProducts && now - haybiCacheTimestamp <= CACHE_DURATION) return cachedHaybiProducts;
@@ -418,7 +428,7 @@ async function refreshHaybiProducts(force = false) {
         const detected = detectHaybiEmoneyBrand(item || {});
         if (!detected) return null;
         const rawCost = item.harga ?? item.price ?? item.selling_price ?? item.hargadasar;
-        const cost = Number(String(rawCost ?? '').replace(/[^0-9]/g, ''));
+        const cost = parseHaybiRupiah(rawCost);
         if (!Number.isSafeInteger(cost) || cost <= 0 || !detected.name.trim() || !detected.sku.trim()) return null;
         const inactive = item.aktif === false || item.status === false ||
             ['0', 'off', 'nonaktif', 'gangguan', 'tidak tersedia'].includes(String(item.status || '').trim().toLowerCase());
