@@ -300,6 +300,8 @@
     $('adminTxKind')?.addEventListener('change',()=>{txPage=1;renderAdminTransactions();});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();
+  const oldLoadAdminProducts=window.loadAdminProducts;
+  if(typeof oldLoadAdminProducts==='function')window.loadAdminProducts=async function(){await oldLoadAdminProducts();renderPopularChoices();};
   const oldLogin=window.adminLogin;
   if(typeof oldLogin==='function')window.adminLogin=async function(){await oldLogin();setTimeout(()=>{enhanceLayout();addCostInputs();addPopularManager();},50);};
 })();
