@@ -792,6 +792,7 @@ app.post('/api/checkout', async (req, res) => {
     const orderId = `TW-${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
     const fullTarget = serverId ? `${targetId.trim()}${String(serverId).trim()}` : targetId.trim();
     let amount = 0, originalProductName = '', itemDetails = [], finalProductCode = '', finalSupplier = 'digiflazz', finalCustomNominal = null, finalCartItems = null, finalCostPrice = null;
+    let plnQuoteTokenToConsume = null;
     if (isDigital === true) {
       if (!Array.isArray(cartItems) || cartItems.length < 1 || cartItems.length > 20) return res.status(400).json({ message: 'Keranjang produk digital tidak valid.' });
       const catalog = readDigitalDB();
@@ -838,7 +839,6 @@ app.post('/api/checkout', async (req, res) => {
         product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && p.buyer_product_status !== false && !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
-      let plnQuoteTokenToConsume = null;
       if (requestedSupplier === 'digiflazz' && /\bPLN\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
         const token = String(body.plnQuoteToken || '');
         const quote = plnQuotes.get(token);
