@@ -588,7 +588,7 @@ async function getHaybiPlnStatus(refId) {
 
 app.post('/api/inquiry-pln', async (req, res) => {
     const targetId = String(req.body?.targetId || '').trim();
-    if (!/^\\d{10,13}$/.test(targetId)) return res.status(400).json({ success: false, message: 'Nomor meter/ID pelanggan PLN harus 10–13 digit.' });
+    if (!/^\d{10,13}$/.test(targetId)) return res.status(400).json({ success: false, message: 'Nomor meter/ID pelanggan PLN harus 10–13 digit.' });
     const username = String(process.env.HAYBI_USERNAME || '').trim();
     const apiKey = String(process.env.HAYBI_API_KEY || '').trim();
     if (!username || !apiKey) return res.status(503).json({ success: false, message: 'Layanan cek nama PLN sedang tidak tersedia.' });
@@ -839,7 +839,7 @@ app.post('/api/checkout', async (req, res) => {
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
       let plnQuoteTokenToConsume = null;
-      if (requestedSupplier === 'digiflazz' && /\\bPLN\\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
+      if (requestedSupplier === 'digiflazz' && /\bPLN\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
         const token = String(body.plnQuoteToken || '');
         const quote = plnQuotes.get(token);
         if (!quote || quote.expiresAt < Date.now() || quote.targetId !== targetId.trim()) {
