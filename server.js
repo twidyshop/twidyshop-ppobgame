@@ -592,7 +592,7 @@ app.post('/api/inquiry-pln', async (req, res) => {
     const username = String(process.env.HAYBI_USERNAME || '').trim();
     const apiKey = String(process.env.HAYBI_API_KEY || '').trim();
     if (!username || !apiKey) return res.status(503).json({ success: false, message: 'Layanan cek nama PLN sedang tidak tersedia.' });
-    const refId = `PLN-CEK-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const refId = `PLN-CEK-${Date.now()}-${crypto.randomBytes(12).toString('hex')}`;
     const sign = crypto.createHash('md5').update(username + apiKey + refId).digest('hex');
     plnInquiryRefs.set(refId, { targetId, expiresAt: Date.now() + 10 * 60 * 1000 });
     try {
@@ -614,7 +614,7 @@ app.post('/api/inquiry-pln', async (req, res) => {
             plnInquiryRefs.delete(refId);
             return res.status(422).json({ success: false, message: result.pesan || result.message || 'Nomor PLN tidak dapat diverifikasi.' });
         }
-        return res.status(202).json({ success: false, pending: true, refId, message: 'Pengecekan sedang diproses. Tekan Cek Status sebentar lagi.' });
+        return res.status(202).json({ success: false, pending: true, refId, message: 'Pengecekan sedang diproses.' });
     } catch (error) {
         console.error('[Haybi CEKPLN] Gagal mengirim inquiry:', error.response?.status || error.message);
         return res.status(502).json({ success: false, message: 'Haybi belum dapat memproses cek nama PLN. Silakan coba lagi.' });
@@ -644,7 +644,7 @@ app.post('/api/inquiry-pln/status', async (req, res) => {
             plnInquiryRefs.delete(refId);
             return res.status(422).json({ success: false, message: result.pesan || result.message || 'Nomor PLN tidak dapat diverifikasi.' });
         }
-        return res.status(202).json({ success: false, pending: true, refId, message: 'Masih diproses Haybi. Coba cek status lagi.' });
+        return res.status(202).json({ success: false, pending: true, refId, message: 'Pengecekan masih berlangsung.' });
     } catch (error) {
         console.error('[Haybi CEKPLN] Gagal cek status:', error.response?.status || error.message);
         return res.status(502).json({ success: false, message: 'Belum dapat mengambil status cek nama dari Haybi.' });
