@@ -504,12 +504,20 @@ function isHaybiSupportedProduct(product) {
     return isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
 }
 
+// Produk inquiry internal (bukan barang jual) tidak boleh masuk pricelist publik.
+function isInternalInquiryProduct(product) {
+    const sku = String(product?.buyer_sku_code || product?.kode_produk || product?.kode || product?.id || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const name = String(product?.product_name || product?.nama_produk || product?.nama || product?.produk || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return sku === 'CEKPLN' || name === 'CEKNAMAPLN';
+}
+
 // --- KATALOG PRODUK: DIGIFLAZZ + HAYBI KHUSUS E-MONEY ---
 app.get('/api/products', async (req, res) => {
     try {
         const digiProducts = await refreshDigiflazzProducts();
         // E-Money, Roblox, dan Magic Chess GoGo khusus Haybi. Game lainnya tetap Digiflazz.
         const digiflazzNonEmoney = digiProducts.filter(product =>
+            !isInternalInquiryProduct(product) &&
             !isEmoneyBrand(product.brand) && !isRobloxBrand(product.brand) && !isMagicChessGoGoProduct(product)
         );
         let haybiProducts = [];
