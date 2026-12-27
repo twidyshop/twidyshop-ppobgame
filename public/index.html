@@ -1881,7 +1881,7 @@
 
         async function cekNamaPln() {
             const targetId = document.getElementById('targetId').value.trim();
-            if (!/^\\d{10,13}$/.test(targetId)) {
+            if (!/^\d{10,13}$/.test(targetId)) {
                 alert('Masukkan nomor meter/ID pelanggan PLN yang benar (10–13 digit).');
                 document.getElementById('targetId').focus();
                 return;
