@@ -508,7 +508,10 @@ function isHaybiSupportedProduct(product) {
 function isInternalInquiryProduct(product) {
     const sku = String(product?.buyer_sku_code || product?.kode_produk || product?.kode || product?.id || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const name = String(product?.product_name || product?.nama_produk || product?.nama || product?.produk || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return sku === 'CEKPLN' || name === 'CEKNAMAPLN';
+    // Tangkap variasi nama/kode inquiry, misalnya "CEK NAMA TOKEN PLN",
+    // tanpa menyaring produk token PLN reguler.
+    return sku === 'CEKPLN' || /^CEKPLN/.test(sku) ||
+        /^CEKNAMA.*PLN/.test(name) || /^PLN.*CEKNAMA/.test(name);
 }
 
 // --- KATALOG PRODUK: DIGIFLAZZ + HAYBI KHUSUS E-MONEY ---
@@ -527,7 +530,7 @@ app.get('/api/products', async (req, res) => {
             // Gangguan Haybi tidak boleh mematikan katalog Digiflazz yang sudah berjalan.
             console.error('[Haybi] Gagal memuat katalog E-Money:', haybiError.message);
         }
-        return res.json({ data: [...digiflazzNonEmoney, ...haybiProducts] });
+        return res.json({ data: [...digiflazzNonEmoney, ...haybiProducts].filter(product => !isInternalInquiryProduct(product)) });
     } catch (err) {
         console.error('[Digiflazz] Gagal memuat pricelist:', err.message);
         return res.status(502).json({ message: 'Daftar produk Digiflazz gagal dimuat. Silakan coba lagi.' });
