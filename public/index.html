@@ -1935,14 +1935,14 @@
                 const info = document.getElementById('plnInquiryInfo');
                 if (info) {
                     info.classList.remove('hidden');
-                    info.innerHTML = \`
+                    info.innerHTML = `
                         <div class="bg-green-900/20 border border-green-500/40 p-4 rounded-xl space-y-2">
                             <div class="text-[10px] font-bold uppercase text-green-400"><i class="fas fa-check-circle"></i> Data Pelanggan Ditemukan</div>
                             <div class="flex justify-between gap-3 text-xs"><span class="text-textMuted">Nama</span><strong class="text-white text-right">\${escapeHtml(data.customerName)}</strong></div>
                             <div class="flex justify-between gap-3 text-xs"><span class="text-textMuted">ID Pelanggan</span><strong class="text-white text-right">\${escapeHtml(data.customerId)}</strong></div>
                             <div class="flex justify-between gap-3 text-xs"><span class="text-textMuted">Tarif</span><strong class="text-white text-right">\${escapeHtml(data.tariff)}</strong></div>
                             <div class="flex justify-between gap-3 text-xs"><span class="text-textMuted">Daya</span><strong class="text-white text-right">\${escapeHtml(data.power)}</strong></div>
-                        </div>\`;
+                        </div>`;
                 }
                 btn.innerHTML = '<i class="fas fa-check"></i> Nama Pelanggan Terverifikasi';
                 btn.disabled = true;
