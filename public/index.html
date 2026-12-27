@@ -1998,6 +1998,22 @@
             updateCartUI();
         }
 
+        document.getElementById('targetId').addEventListener('input', () => {
+            if (currentCategory !== 'pln' || activeItem?.id !== 'pln') return;
+            plnInquiryToken = null;
+            plnInquiryRefId = null;
+            selectedProduct = null;
+            const info = document.getElementById('plnInquiryInfo');
+            if (info) { info.classList.add('hidden'); info.innerHTML = ''; }
+            const btn = document.getElementById('btnCekNamaPln');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-search"></i> Cek Nama PLN';
+            }
+            document.getElementById('nominalContainer').innerHTML = '<div class="col-span-2 text-center text-textMuted text-xs py-4">Cek nama pelanggan terlebih dahulu untuk menampilkan nominal token.</div>';
+            updateCartUI();
+        });
+
         function calculateBebasNominal() {
             if (!selectedProduct) return;
             const input = document.getElementById('inputBebasNominal');
