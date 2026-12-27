@@ -61,6 +61,8 @@ let haybiCacheTimestamp = 0;
 const CACHE_DURATION = 5 * 60 * 1000;
 const adminSessions = new Map();
 const pascaQuotes = new Map();
+const plnInquiryRefs = new Map();
+const plnQuotes = new Map();
 
 function isAdmin(req) {
     const header = String(req.headers.authorization || '');
@@ -565,6 +567,90 @@ app.post('/api/inquiry-pasca', async (req, res) => {
     }
 });
 
+
+// --- CEK NAMA PLN VIA HAYBI (TANPA PEMBELIAN TOKEN) ---
+function parseHaybiPlnResult(result) {
+    const sn = String(result?.sn || '').trim();
+    const parts = sn.split('/').map(part => part.trim());
+    if (parts.length < 4 || !parts[1]) return null;
+    return { customerId: parts[0], customerName: parts[1], tariff: parts[2], power: parts.slice(3).join('/') , sn };
+}
+
+async function getHaybiPlnStatus(refId) {
+    const username = String(process.env.HAYBI_USERNAME || '').trim();
+    const apiKey = String(process.env.HAYBI_API_KEY || '').trim();
+    const sign = crypto.createHash('md5').update(username + apiKey + refId).digest('hex');
+    const response = await axios.post(`${HAYBI_BASE_URL}/cek-status`, {
+        username, ref_id: refId, sign
+    }, { timeout: 15000 });
+    return response.data?.data || response.data || {};
+}
+
+app.post('/api/inquiry-pln', async (req, res) => {
+    const targetId = String(req.body?.targetId || '').trim();
+    if (!/^\\d{10,13}$/.test(targetId)) return res.status(400).json({ success: false, message: 'Nomor meter/ID pelanggan PLN harus 10–13 digit.' });
+    const username = String(process.env.HAYBI_USERNAME || '').trim();
+    const apiKey = String(process.env.HAYBI_API_KEY || '').trim();
+    if (!username || !apiKey) return res.status(503).json({ success: false, message: 'Layanan cek nama PLN sedang tidak tersedia.' });
+    const refId = `PLN-CEK-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const sign = crypto.createHash('md5').update(username + apiKey + refId).digest('hex');
+    plnInquiryRefs.set(refId, { targetId, expiresAt: Date.now() + 10 * 60 * 1000 });
+    try {
+        const response = await axios.post(`${HAYBI_BASE_URL}/transaksi`, {
+            username, ref_id: refId, sign, produk: 'CEKPLN', no_tujuan: targetId
+        }, { timeout: 20000 });
+        const result = response.data?.data || response.data || {};
+        const status = String(result.status || '').toLowerCase();
+        const rc = String(result.rc || '');
+        if (status === 'sukses' || status === 'success' || rc === '00') {
+            const parsed = parseHaybiPlnResult(result);
+            if (!parsed || parsed.customerId !== targetId) return res.status(502).json({ success: false, message: 'Haybi berhasil merespons, tetapi format data pelanggan tidak valid.' });
+            const quoteToken = crypto.randomBytes(24).toString('hex');
+            plnQuotes.set(quoteToken, { targetId, expiresAt: Date.now() + 5 * 60 * 1000 });
+            plnInquiryRefs.delete(refId);
+            return res.json({ success: true, ...parsed, quoteToken });
+        }
+        if (status === 'gagal' || status === 'error' || rc === '02') {
+            plnInquiryRefs.delete(refId);
+            return res.status(422).json({ success: false, message: result.pesan || result.message || 'Nomor PLN tidak dapat diverifikasi.' });
+        }
+        return res.status(202).json({ success: false, pending: true, refId, message: 'Pengecekan sedang diproses. Tekan Cek Status sebentar lagi.' });
+    } catch (error) {
+        console.error('[Haybi CEKPLN] Gagal mengirim inquiry:', error.response?.status || error.message);
+        return res.status(502).json({ success: false, message: 'Haybi belum dapat memproses cek nama PLN. Silakan coba lagi.' });
+    }
+});
+
+app.post('/api/inquiry-pln/status', async (req, res) => {
+    const refId = String(req.body?.refId || '').trim();
+    const record = plnInquiryRefs.get(refId);
+    if (!record || record.expiresAt < Date.now()) {
+        plnInquiryRefs.delete(refId);
+        return res.status(404).json({ success: false, message: 'Sesi cek nama PLN kedaluwarsa. Silakan cek ulang.' });
+    }
+    try {
+        const result = await getHaybiPlnStatus(refId);
+        const status = String(result.status || '').toLowerCase();
+        const rc = String(result.rc || '');
+        if (status === 'sukses' || status === 'success' || rc === '00') {
+            const parsed = parseHaybiPlnResult(result);
+            if (!parsed || parsed.customerId !== record.targetId) return res.status(502).json({ success: false, message: 'Data pelanggan dari Haybi tidak valid.' });
+            const quoteToken = crypto.randomBytes(24).toString('hex');
+            plnQuotes.set(quoteToken, { targetId: record.targetId, expiresAt: Date.now() + 5 * 60 * 1000 });
+            plnInquiryRefs.delete(refId);
+            return res.json({ success: true, ...parsed, quoteToken });
+        }
+        if (status === 'gagal' || status === 'error' || rc === '02') {
+            plnInquiryRefs.delete(refId);
+            return res.status(422).json({ success: false, message: result.pesan || result.message || 'Nomor PLN tidak dapat diverifikasi.' });
+        }
+        return res.status(202).json({ success: false, pending: true, refId, message: 'Masih diproses Haybi. Coba cek status lagi.' });
+    } catch (error) {
+        console.error('[Haybi CEKPLN] Gagal cek status:', error.response?.status || error.message);
+        return res.status(502).json({ success: false, message: 'Belum dapat mengambil status cek nama dari Haybi.' });
+    }
+});
+
 // --- FITUR AUTO-POLLING CEK STATUS REALTIME (Digiflazz dan Haybi) ---
 app.get('/api/transactions', async (req, res) => {
     try {
@@ -752,6 +838,15 @@ app.post('/api/checkout', async (req, res) => {
         product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && p.buyer_product_status !== false && !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
+      let plnQuoteTokenToConsume = null;
+      if (requestedSupplier === 'digiflazz' && /\\bPLN\\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
+        const token = String(body.plnQuoteToken || '');
+        const quote = plnQuotes.get(token);
+        if (!quote || quote.expiresAt < Date.now() || quote.targetId !== targetId.trim()) {
+          return res.status(400).json({ message: 'Silakan cek nama PLN terlebih dahulu untuk nomor pelanggan ini.' });
+        }
+        plnQuoteTokenToConsume = token;
+      }
       if (body.customNominal !== undefined && body.customNominal !== null && body.customNominal !== '') {
         const nominal = Number(body.customNominal);
         if (requestedSupplier !== 'digiflazz' || !String(product.product_name || '').toLowerCase().includes('bebas nominal') || !Number.isSafeInteger(nominal) || nominal < 1000 || nominal > 1000000) return res.status(400).json({ message: 'Nominal bebas tidak valid untuk produk ini.' });
@@ -816,6 +911,7 @@ app.post('/api/checkout', async (req, res) => {
       paymentResponse = await snap.createTransaction(parameter);
     }
 
+    if (typeof plnQuoteTokenToConsume === 'string') plnQuotes.delete(plnQuoteTokenToConsume);
     const db = readDB();
     db.push({
       order_id: orderId, target_id: fullTarget, product_code: finalProductCode, product_name: originalProductName,
