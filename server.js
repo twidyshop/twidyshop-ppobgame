@@ -429,16 +429,17 @@ const HAYBI_GAME_BRANDS = [
     { brand: 'Where Winds Meet', pattern: /WHERE[\s_-]*WINDS[\s_-]*MEET|\bWWM\b/ },
     { brand: 'Valorant', pattern: /\bVALORANT\b/ },
     { brand: 'Genshin Impact', pattern: /GENSHIN[\s_-]*IMPACT|\bGENSHIN\b/ },
-    { brand: 'Honkai Star Rail', pattern: /HONKAI[\s_-]*STAR[\s_-]*RAIL|\bHSR\b/ },
+    { brand: 'Honkai Star Rail', pattern: /HONKAI[^A-Z0-9]*STAR[^A-Z0-9]*RAIL|\bHSR\b/ },
     { brand: 'Call of Duty', pattern: /CALL[\s_-]*OF[\s_-]*DUTY|\bCODM\b/ },
     { brand: 'Arena of Valor', pattern: /ARENA[\s_-]*OF[\s_-]*VALOR|\bAOV\b/ },
     { brand: 'Honor of Kings', pattern: /HONOR[\s_-]*OF[\s_-]*KINGS|\bHOK\b/ },
-    { brand: 'Lords Mobile', pattern: /LORDS[\s_-]*MOBILE/ },
+    
     { brand: 'Point Blank', pattern: /POINT[\s_-]*BLANK|\bPB\b/ }
 ];
 const HAYBI_DIGIFLAZZ_GAMES = [
     { brand: 'Mobile Legends', pattern: /MOBILE[\s_-]*LEGENDS|\bMLBB\b/ },
-    { brand: 'Ragnarok Origin', pattern: /RAGNAROK[\s_-]*ORIGIN|\bROO\b/ }
+    { brand: 'Ragnarok Origin', pattern: /RAGNAROK[\s_-]*ORIGIN|\bROO\b/ },
+    { brand: 'Lords Mobile', pattern: /LORDS[^A-Z0-9]*MOBILE/ }
 ];
 function detectHaybiProduct(product) {
     const sku = String(product.kode_produk || product.kode || product.buyer_sku_code || product.id || '');
