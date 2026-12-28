@@ -501,7 +501,7 @@ function isMagicChessGoGoProduct(product) {
 }
 
 function isHaybiSupportedProduct(product) {
-    return isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
+    return product?.product_type === 'data' || isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
 }
 
 // Produk inquiry internal (bukan barang jual) tidak boleh masuk pricelist publik.
