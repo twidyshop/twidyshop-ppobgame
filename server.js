@@ -483,8 +483,9 @@ async function refreshHaybiProducts(force = false) {
         const rawCost = item.harga ?? item.price ?? item.selling_price ?? item.hargadasar;
         const cost = parseHaybiRupiah(rawCost);
         if (!Number.isSafeInteger(cost) || cost <= 0 || !detected.name.trim() || !detected.sku.trim()) return null;
-        const inactive = item.aktif === false || item.status === false ||
-            ['0', 'off', 'nonaktif', 'gangguan', 'tidak tersedia'].includes(String(item.status || '').trim().toLowerCase());
+        const activeFlag = item.is_active ?? item.aktif;
+        const inactive = activeFlag === false || ['false', '0', 'off', 'nonaktif', 'gangguan', 'tidak tersedia'].includes(String(activeFlag ?? item.status ?? '').trim().toLowerCase()) ||
+            item.status === false;
         return {
             buyer_sku_code: detected.sku,
             product_name: detected.name.trim(),
@@ -551,7 +552,9 @@ app.get('/api/products', async (req, res) => {
             // Gangguan Haybi tidak boleh mematikan katalog Digiflazz yang sudah berjalan.
             console.error('[Haybi] Gagal memuat katalog E-Money:', haybiError.message);
         }
-        return res.json({ data: [...digiflazzNonEmoney, ...haybiProducts].filter(product => !isInternalInquiryProduct(product)) });
+        // Produk Haybi nonaktif disembunyikan dari katalog publik; akan muncul lagi otomatis saat status provider aktif pada refresh berikutnya.
+        const availableHaybiProducts = haybiProducts.filter(product => product.buyer_product_status !== false);
+        return res.json({ data: [...digiflazzNonEmoney, ...availableHaybiProducts].filter(product => !isInternalInquiryProduct(product)) });
     } catch (err) {
         console.error('[Digiflazz] Gagal memuat pricelist:', err.message);
         return res.status(502).json({ message: 'Daftar produk Digiflazz gagal dimuat. Silakan coba lagi.' });
