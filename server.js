@@ -377,7 +377,7 @@ async function refreshDigiflazzProducts(force = false) {
     }
 }
 
-// Haybi hanya menjadi pemasok E-Money. Data produk dan harga selalu diambil dari server Haybi.
+// Haybi memasok E-Money, produk game tertentu, dan paket data seluler. Data produk dan harga selalu diambil dari server Haybi.
 const HAYBI_BASE_URL = 'https://haybi.id/api/h2h';
 const HAYBI_EMONEY_BRANDS = [
     { brand: 'GO PAY', pattern: /(^|[^A-Z])GO[\s_-]*PAY([^A-Z]|$)/ },
@@ -419,10 +419,29 @@ function detectHaybiProduct(product) {
     const brandInfo = [product.brand, product.operator, product.kategori].filter(Boolean).join(' ');
     const haybiText = (sku + ' ' + name + ' ' + brandInfo).toUpperCase();
     const emoneyMatch = HAYBI_EMONEY_BRANDS.find(item => item.pattern.test(haybiText));
-    if (emoneyMatch) return { sku, name, brand: emoneyMatch.brand };
-    // Hanya Roblox dan Magic Chess GoGo yang dialihkan ke Haybi.
-    if (/\b(?:ROBLOX|ROBUX)\b/.test(haybiText)) return { sku, name, brand: 'Roblox' };
-    if (/MAGIC[\s_-]*CHESS[\s_-]*GO[\s_-]*GO/.test(haybiText)) return { sku, name, brand: 'Magic Chess GoGo' };
+    if (emoneyMatch) return { sku, name, brand: emoneyMatch.brand, productType: 'emoney' };
+    if (/\b(?:ROBLOX|ROBUX)\b/.test(haybiText)) return { sku, name, brand: 'Roblox', productType: 'game' };
+    if (/MAGIC[\s_-]*CHESS[\s_-]*GO[\s_-]*GO/.test(haybiText)) return { sku, name, brand: 'Magic Chess GoGo', productType: 'game' };
+
+    const operatorText = [product.operator, product.brand, product.kategori, sku, name].filter(Boolean).join(' ').toUpperCase();
+    const operators = [
+        { brand: 'Telkomsel', pattern: /TELKOMSEL|\bTSEL\b/ },
+        { brand: 'Indosat', pattern: /INDOSAT|\bISAT\b|IM3/ },
+        { brand: 'Axis', pattern: /\bAXIS\b/ },
+        { brand: 'Smartfren', pattern: /SMARTFREN/ },
+        { brand: 'Tri', pattern: /\bTRI\b|\bTHREE\b|\b3(?:\s|[-_])/ },
+        { brand: 'XL', pattern: /\bXL\b|XL[\s_-]*AXIATA/ },
+        { brand: 'by.U', pattern: /BY[\s._-]*U|BYU/ }
+    ];
+    const operator = operators.find(item => item.pattern.test(operatorText));
+    const categoryText = [
+        product.kategori, product.category, product.tipe, product.type, product.jenis,
+        product.nama_produk, product.nama, product.product_name, product.produk,
+        product.kode_produk, product.kode, product.buyer_sku_code, product.id
+    ].filter(Boolean).join(' ').toUpperCase();
+    const explicitlyPulsa = /\bPULSA\b/.test(categoryText);
+    const packageSignal = /\b(?:DATA|PAKET|INTERNET|KUOTA|COMBO|UNLIMITED|OMG|FREEDOM|YELLOW|HOTROD|AIGO|XTRA|HAPPY|HARIAN|MINGGUAN|BULANAN)\b|\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/.test(categoryText);
+    if (operator && !explicitlyPulsa && packageSignal) return { sku, name, brand: operator.brand, productType: 'data' };
     return null;
 }
 
@@ -469,6 +488,7 @@ async function refreshHaybiProducts(force = false) {
             buyer_sku_code: detected.sku,
             product_name: detected.name.trim(),
             brand: detected.brand,
+            product_type: detected.productType,
             supplier: 'haybi',
             cost_price: cost,
             price: calculateMargin(cost),
@@ -477,7 +497,7 @@ async function refreshHaybiProducts(force = false) {
         };
     }).filter(Boolean);
 
-    if (!products.length) throw new Error('Haybi tidak mengembalikan produk E-Money yang dikenali dengan harga valid.');
+    if (!products.length) throw new Error('Haybi tidak mengembalikan produk yang dikenali dengan harga valid.');
     cachedHaybiProducts = products;
     haybiCacheTimestamp = Date.now();
     return products;
