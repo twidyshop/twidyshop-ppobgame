@@ -336,6 +336,13 @@ app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
     res.json({ success: true, message: 'Produk berhasil dihapus!' });
 });
 
+// Status false dari salah satu sisi Digiflazz (buyer/seller) berarti produk tidak tersedia.
+function isDigiflazzProductActive(product) {
+    const isFalseStatus = value => value === false || value === 0 ||
+        ['false', '0', 'off', 'nonaktif', 'gangguan', 'tidak tersedia'].includes(String(value ?? '').trim().toLowerCase());
+    return !isFalseStatus(product?.buyer_product_status) && !isFalseStatus(product?.seller_product_status);
+}
+
 // Ambil pricelist dengan cache bersama agar checkout dan katalog selalu memakai sumber harga yang sama.
 let productsRefreshPromise = null;
 async function refreshDigiflazzProducts(force = false) {
@@ -542,6 +549,7 @@ app.get('/api/products', async (req, res) => {
         const digiProducts = await refreshDigiflazzProducts();
         // E-Money, Roblox, dan Magic Chess GoGo khusus Haybi. Game lainnya tetap Digiflazz.
         const digiflazzNonEmoney = digiProducts.filter(product =>
+            isDigiflazzProductActive(product) &&
             !isInternalInquiryProduct(product) &&
             !isEmoneyBrand(product.brand) && !isRobloxBrand(product.brand) && !isMagicChessGoGoProduct(product)
         );
@@ -871,7 +879,7 @@ app.post('/api/checkout', async (req, res) => {
           console.error('[Checkout] Gagal memperbarui pricelist Digiflazz:', refreshError.message);
           return res.status(503).json({ message: 'Harga produk sedang tidak dapat diperbarui. Silakan coba lagi beberapa saat.' });
         }
-        product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && p.buyer_product_status !== false && !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p));
+        product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && isDigiflazzProductActive(p) && !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
       if (requestedSupplier === 'digiflazz' && /\bPLN\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
