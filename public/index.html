@@ -1309,7 +1309,7 @@
                 if (!res.ok) throw new Error(`HTTP ${res.status} saat memuat produk`);
                 const data = await res.json();
                 if (Array.isArray(data.data)) {
-                    allDigiflazzProducts = data.data.filter(i => i.buyer_product_status);
+                    allDigiflazzProducts = data.data;
                     if(['game', 'pulsa', 'emoney', 'pln', 'tagihan'].includes(currentCategory)) {
                         if (activeItem && !activeItem.isPasca) renderNominals();
                     }
@@ -2037,27 +2037,39 @@
                 return;
             }
 
-            container.innerHTML = activeNominals.map(item => `
-                <label class="cursor-pointer block relative">
-                    <input type="radio" name="nominal" class="peer sr-only nominal-radio" value="${item.buyer_sku_code}" onchange="selectNominalSku('${item.buyer_sku_code}')">
-                    <div class="p-3 md:p-4 rounded-xl border border-borderDim bg-bgInput flex flex-col justify-between h-full transition hover:border-gray-500">
+            container.innerHTML = activeNominals.map(item => {
+                const available = item.is_available !== false &&
+                    item.buyer_product_status !== false && item.seller_product_status !== false;
+                return `
+                <label class="${available ? 'cursor-pointer' : 'cursor-not-allowed opacity-65'} block relative">
+                    <input type="radio" name="nominal" class="peer sr-only nominal-radio" value="${item.buyer_sku_code}" ${available ? `onchange="selectNominalSku('${item.buyer_sku_code}')"` : 'disabled'}>
+                    <div class="p-3 md:p-4 rounded-xl border ${available ? 'border-borderDim bg-bgInput hover:border-gray-500' : 'border-red-500/30 bg-bgInput/70'} flex flex-col justify-between h-full transition">
                         <div class="flex items-start justify-between gap-2 mb-2">
-                            <div class="text-xs md:text-sm font-bold text-white leading-snug break-words">${item.product_name}</div>
-                            <div class="radio-dot w-4 h-4 rounded-full border-2 border-textMuted flex items-center justify-center flex-shrink-0 mt-0.5"></div>
+                            <div class="text-xs md:text-sm font-bold ${available ? 'text-white' : 'text-textMuted'} leading-snug break-words">${item.product_name}</div>
+                            ${available ? '<div class="radio-dot w-4 h-4 rounded-full border-2 border-textMuted flex items-center justify-center flex-shrink-0 mt-0.5"></div>' : '<span class="text-[9px] md:text-[10px] font-bold text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-1 rounded-md whitespace-nowrap"><i class="fas fa-wrench mr-1"></i>Gangguan</span>'}
                         </div>
                         <div class="flex items-center justify-between pt-2 border-t border-borderDim/50 mt-auto">
-                            <span class="text-[9px] md:text-[10px] text-green-400 font-semibold truncate">${item.note || 'Tersedia'}</span>
-                            <div class="text-xs md:text-sm font-bold text-blue-400 bg-borderDim/30 px-2.5 py-1 rounded-lg">Rp ${item.price.toLocaleString('id-ID')}</div>
+                            <span class="text-[9px] md:text-[10px] ${available ? 'text-green-400' : 'text-red-400'} font-semibold truncate">${available ? (item.note || 'Tersedia') : 'Sementara tidak dapat dibeli'}</span>
+                            <div class="text-xs md:text-sm font-bold ${available ? 'text-blue-400' : 'text-textMuted'} bg-borderDim/30 px-2.5 py-1 rounded-lg">Rp ${item.price.toLocaleString('id-ID')}</div>
                         </div>
                     </div>
-                </label>
-            `).join('');
+                </label>`;
+            }).join('');
 
-            selectNominalSku(activeNominals[0].buyer_sku_code);
+            const firstAvailable = activeNominals.find(item => item.is_available !== false &&
+                item.buyer_product_status !== false && item.seller_product_status !== false);
+            if (firstAvailable) {
+                selectNominalSku(firstAvailable.buyer_sku_code);
+            } else {
+                selectedProduct = null;
+                updateCartUI();
+            }
         }
 
         function selectNominalSku(sku) {
             const foundProduct = activeNominals.find(n => n.buyer_sku_code === sku);
+            if (!foundProduct || foundProduct.is_available === false ||
+                foundProduct.buyer_product_status === false || foundProduct.seller_product_status === false) return;
             selectedProduct = { ...foundProduct };
             if (currentCategory === 'pln' && activeItem?.id === 'pln') selectedProduct.plnQuoteToken = plnInquiryToken; 
             
