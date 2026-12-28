@@ -542,6 +542,20 @@ function isEmoneyBrand(brand) {
     return ['GOPAY', 'OVO', 'DANA', 'SHOPEEPAY', 'LINKAJA', 'SAKUKU'].includes(value);
 }
 
+function normalizeIndonesianPhoneNumber(value) {
+  const raw = String(value || '').trim();
+  if (!raw || !/^\\+?[0-9\\s().-]+$/.test(raw)) return null;
+  let digits = raw.replace(/\\D/g, '');
+  if (digits.startsWith('62')) digits = '0' + digits.slice(2);
+  return /^08[0-9]{8,11}$/.test(digits) ? digits : null;
+}
+
+function isPhoneNumberProduct(product) {
+  const brand = String(product?.brand || '');
+  return product?.product_type === 'data' || isEmoneyBrand(brand) ||
+    /^(TELKOMSEL|INDOSAT|IM3|AXIS|XL|TRI|THREE|SMARTFREN|BY\\.?U)$/i.test(brand.trim());
+}
+
 function isRobloxBrand(brand) {
     return /\b(?:ROBLOX|ROBUX)\b/i.test(String(brand || ''));
 }
@@ -869,7 +883,8 @@ app.post('/api/checkout', async (req, res) => {
     if (String(process.env.CHECKOUT_ENABLED || '').toLowerCase() !== 'true') return res.status(503).json({ message: 'Checkout sementara dinonaktifkan demi keamanan. Hubungi admin.' });
     if (!process.env.MIDTRANS_SERVER_KEY || !process.env.MIDTRANS_CLIENT_KEY) return res.status(503).json({ message: 'Pembayaran sedang dinonaktifkan: konfigurasi Midtrans belum lengkap.' });
     const orderId = `TW-${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
-    const fullTarget = serverId ? `${targetId.trim()}${String(serverId).trim()}` : targetId.trim();
+    let checkoutTargetId = targetId.trim();
+    let fullTarget = serverId ? `${checkoutTargetId}${String(serverId).trim()}` : checkoutTargetId;
     let amount = 0, originalProductName = '', itemDetails = [], finalProductCode = '', finalSupplier = 'digiflazz', finalCustomNominal = null, finalCartItems = null, finalCostPrice = null;
     let plnQuoteTokenToConsume = null;
     if (isDigital === true) {
@@ -920,6 +935,12 @@ app.post('/api/checkout', async (req, res) => {
             !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p) &&
             (!isDigiflazzGameProduct(p) || isDigiflazzAllowedGame(p)));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
+      }
+      if (isPhoneNumberProduct(product)) {
+        const normalizedPhone = normalizeIndonesianPhoneNumber(checkoutTargetId);
+        if (!normalizedPhone) return res.status(400).json({ message: 'Nomor HP tidak valid. Gunakan format 08xxxxxxxxxx atau +62 8xxxxxxxxxx.' });
+        checkoutTargetId = normalizedPhone;
+        fullTarget = serverId ? `${checkoutTargetId}${String(serverId).trim()}` : checkoutTargetId;
       }
       if (requestedSupplier === 'digiflazz' && /\bPLN\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
         const token = String(body.plnQuoteToken || '');
