@@ -274,15 +274,6 @@
                             </div>
 
                             <div class="bg-bgCard rounded-xl p-0 border border-borderDim overflow-hidden">
-                                <div class="flex border-b border-borderDim bg-[#101726]">
-                                    <div id="targetLabelSection" class="flex-1 py-3 md:py-4 text-xs md:text-sm font-semibold flex items-center justify-center gap-2 border-b-2 border-blue-500 text-white bg-bgCard">
-                                        <span class="w-5 h-5 rounded-full bg-blue-500 text-white text-[10px] flex items-center justify-center">1</span> <span id="targetLabelTitle">Masukkan Data</span>
-                                    </div>
-                                    <div class="flex-1 py-3 md:py-4 text-xs md:text-sm font-semibold flex items-center justify-center gap-2 text-textMuted">
-                                        <span class="w-5 h-5 rounded-full bg-borderDim text-textMuted text-[10px] flex items-center justify-center">2</span> Pilih Layanan
-                                    </div>
-                                </div>
-
                                 <div class="p-4 md:p-6 space-y-6">
                                     <div>
                                         <h3 class="text-xs md:text-sm font-bold text-white mb-3 flex items-center gap-2" id="labelTargetHeader">
@@ -1854,7 +1845,7 @@
 
             if (autoScroll) {
                 setTimeout(() => {
-                    const scrollTarget = document.getElementById('targetLabelSection');
+                    const scrollTarget = document.getElementById('activeSelectionState');
                     if(scrollTarget) {
                         const y = scrollTarget.getBoundingClientRect().top + window.scrollY - 140;
                         window.scrollTo({ top: y, behavior: 'smooth' });
