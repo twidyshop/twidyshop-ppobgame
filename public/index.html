@@ -2026,7 +2026,7 @@
                         p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
                 }
                 if (currentCategory === 'game') {
-                    const digiflazzGame = ['ml', 'ragnarok'].includes(activeItem.id);
+                    const digiflazzGame = ['ml', 'ragnarok', 'lords'].includes(activeItem.id);
                     return p.supplier === (digiflazzGame ? 'digiflazz' : 'haybi') &&
                         p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
                 }
