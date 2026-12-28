@@ -428,7 +428,7 @@ function detectHaybiProduct(product) {
         { brand: 'Telkomsel', pattern: /TELKOMSEL|\bTSEL\b/ },
         { brand: 'Indosat', pattern: /INDOSAT|\bISAT\b|IM3/ },
         { brand: 'Axis', pattern: /\bAXIS\b/ },
-        { brand: 'Smartfren', pattern: /SMARTFREN/ },
+        { brand: 'Smartfren', pattern: /SMARTFREN|\\bSF\\b/ },
         { brand: 'Tri', pattern: /\bTRI\b|\bTHREE\b|\b3(?:\s|[-_])/ },
         { brand: 'XL', pattern: /\bXL\b|XL[\s_-]*AXIATA/ },
         { brand: 'by.U', pattern: /BY[\s._-]*U|BYU/ }
@@ -436,7 +436,8 @@ function detectHaybiProduct(product) {
     const operator = operators.find(item => item.pattern.test(operatorText));
     const categoryText = [
         product.kategori, product.category, product.tipe, product.type, product.jenis,
-        product.nama_produk, product.nama, product.product_name, product.produk,
+        product.jenis_produk, product.tipe_produk, product.description, product.deskripsi,
+        product.keterangan, product.note, product.nama_produk, product.nama, product.product_name, product.produk,
         product.kode_produk, product.kode, product.buyer_sku_code, product.id
     ].filter(Boolean).join(' ').toUpperCase();
     const explicitlyPulsa = /\bPULSA\b/.test(categoryText);
