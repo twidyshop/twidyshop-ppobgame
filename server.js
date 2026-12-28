@@ -367,6 +367,7 @@ async function refreshDigiflazzProducts(force = false) {
         const products = digiData.map(p => ({
             ...p,
             supplier: 'digiflazz',
+            is_available: isDigiflazzProductActive(p),
             cost_price: Number(p.price),
             price: calculateMargin(p.price)
         })).filter(p => p.price > 0 && p.product_name && p.buyer_sku_code);
@@ -502,6 +503,7 @@ async function refreshHaybiProducts(force = false) {
             cost_price: cost,
             price: calculateMargin(cost),
             buyer_product_status: !inactive,
+            is_available: !inactive,
             note: item.keterangan || item.note || 'Tersedia'
         };
     }).filter(Boolean);
@@ -549,7 +551,6 @@ app.get('/api/products', async (req, res) => {
         const digiProducts = await refreshDigiflazzProducts();
         // E-Money, Roblox, dan Magic Chess GoGo khusus Haybi. Game lainnya tetap Digiflazz.
         const digiflazzNonEmoney = digiProducts.filter(product =>
-            isDigiflazzProductActive(product) &&
             !isInternalInquiryProduct(product) &&
             !isEmoneyBrand(product.brand) && !isRobloxBrand(product.brand) && !isMagicChessGoGoProduct(product)
         );
@@ -560,9 +561,8 @@ app.get('/api/products', async (req, res) => {
             // Gangguan Haybi tidak boleh mematikan katalog Digiflazz yang sudah berjalan.
             console.error('[Haybi] Gagal memuat katalog E-Money:', haybiError.message);
         }
-        // Produk Haybi nonaktif disembunyikan dari katalog publik; akan muncul lagi otomatis saat status provider aktif pada refresh berikutnya.
-        const availableHaybiProducts = haybiProducts.filter(product => product.buyer_product_status !== false);
-        return res.json({ data: [...digiflazzNonEmoney, ...availableHaybiProducts].filter(product => !isInternalInquiryProduct(product)) });
+        // Produk gangguan tetap ditampilkan dengan is_available=false; frontend menonaktifkan pemilihannya.
+        return res.json({ data: [...digiflazzNonEmoney, ...haybiProducts].filter(product => !isInternalInquiryProduct(product)) });
     } catch (err) {
         console.error('[Digiflazz] Gagal memuat pricelist:', err.message);
         return res.status(502).json({ message: 'Daftar produk Digiflazz gagal dimuat. Silakan coba lagi.' });
