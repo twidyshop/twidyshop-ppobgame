@@ -2702,9 +2702,30 @@
             } catch(e) { alert('Gagal menghapus produk.'); }
         }
 
+        function normalizeIndonesianPhoneNumber(value) {
+            const raw = String(value || '').trim();
+            if (!raw || !/^\\+?[0-9\\s().-]+$/.test(raw)) return null;
+            let digits = raw.replace(/\\D/g, '');
+            if (digits.startsWith('62')) digits = '0' + digits.slice(2);
+            return /^08[0-9]{8,11}$/.test(digits) ? digits : null;
+        }
+
         document.getElementById('btnPay').addEventListener('click', async () => {
-            const targetId = document.getElementById('targetId').value.trim();
+            const targetInput = document.getElementById('targetId');
+            let targetId = targetInput.value.trim();
             const serverId = document.getElementById('serverId').value.trim();
+
+            // Normalisasi hanya untuk layanan berbasis nomor HP; User ID, PLN, dan pelanggan tagihan tetap apa adanya.
+            if (currentCategory === 'pulsa' || currentCategory === 'emoney') {
+                const normalizedPhone = normalizeIndonesianPhoneNumber(targetId);
+                if (!normalizedPhone) {
+                    alert('Nomor HP tidak valid. Gunakan format 08xxxxxxxxxx atau +62 8xxxxxxxxxx.');
+                    targetInput.focus();
+                    return;
+                }
+                targetId = normalizedPhone;
+                targetInput.value = normalizedPhone;
+            }
 
             if (!targetId) { alert('Masukkan Nomor / ID tujuan terlebih dahulu!'); document.getElementById('targetId').focus(); return; }
             if (activeItem.hasServer && !serverId) { alert('Masukkan Server ID!'); document.getElementById('serverId').focus(); return; }
