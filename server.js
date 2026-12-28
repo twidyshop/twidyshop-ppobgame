@@ -427,7 +427,7 @@ const HAYBI_GAME_BRANDS = [
     { brand: 'Free Fire', pattern: /\bFREE[\s_-]*FIRE\b|\bFF(?:MAX)?\b/ },
     { brand: 'PUBG Mobile', pattern: /\bPUBG(?:[\s_-]*MOBILE)?\b|\bPUBGM\b/ },
     { brand: 'Where Winds Meet', pattern: /WHERE[\s_-]*WINDS[\s_-]*MEET|\bWWM\b/ },
-    { brand: 'Valorant', pattern: /\bVALORANT\b|\bVP\b/ },
+    { brand: 'Valorant', pattern: /\bVALORANT\b/ },
     { brand: 'Genshin Impact', pattern: /GENSHIN[\s_-]*IMPACT|\bGENSHIN\b/ },
     { brand: 'Honkai Star Rail', pattern: /HONKAI[\s_-]*STAR[\s_-]*RAIL|\bHSR\b/ },
     { brand: 'Call of Duty', pattern: /CALL[\s_-]*OF[\s_-]*DUTY|\bCODM\b/ },
