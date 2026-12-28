@@ -851,13 +851,13 @@ app.post('/api/checkout', async (req, res) => {
       if (!requestedCode || !['digiflazz', 'haybi'].includes(requestedSupplier)) return res.status(400).json({ message: 'Produk atau supplier tidak valid.' });
       let product;
       if (requestedSupplier === 'haybi') {
-        if (!process.env.HAYBI_USERNAME || !process.env.HAYBI_API_KEY) return res.status(503).json({ message: 'Provider E-Money sedang tidak tersedia.' });
+        if (!process.env.HAYBI_USERNAME || !process.env.HAYBI_API_KEY) return res.status(503).json({ message: 'Provider Haybi sedang tidak tersedia.' });
         try {
           const haybiProducts = await refreshHaybiProducts(true);
           product = haybiProducts.find(p => String(p.buyer_sku_code) === requestedCode && p.supplier === 'haybi' && p.buyer_product_status !== false);
         } catch (refreshError) {
           console.error('[Checkout] Gagal memperbarui pricelist Haybi:', refreshError.message);
-          return res.status(503).json({ message: 'Harga E-Money sedang tidak dapat diperbarui. Silakan coba lagi.' });
+          return res.status(503).json({ message: 'Harga produk Haybi sedang tidak dapat diperbarui. Silakan coba lagi.' });
         }
         if (!product || !isHaybiSupportedProduct(product)) return res.status(400).json({ message: 'Produk Haybi tidak ditemukan atau tidak tersedia. Muat ulang halaman.' });
       } else {
