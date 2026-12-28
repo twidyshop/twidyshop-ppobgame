@@ -544,8 +544,8 @@ function isEmoneyBrand(brand) {
 
 function normalizeIndonesianPhoneNumber(value) {
   const raw = String(value || '').trim();
-  if (!raw || !/^\\+?[0-9\\s().-]+$/.test(raw)) return null;
-  let digits = raw.replace(/\\D/g, '');
+  if (!raw || !/^\+?[0-9\s().-]+$/.test(raw)) return null;
+  let digits = raw.replace(/\D/g, '');
   if (digits.startsWith('62')) digits = '0' + digits.slice(2);
   return /^08[0-9]{8,11}$/.test(digits) ? digits : null;
 }
@@ -553,7 +553,7 @@ function normalizeIndonesianPhoneNumber(value) {
 function isPhoneNumberProduct(product) {
   const brand = String(product?.brand || '');
   return product?.product_type === 'data' || isEmoneyBrand(brand) ||
-    /^(TELKOMSEL|INDOSAT|IM3|AXIS|XL|TRI|THREE|SMARTFREN|BY\\.?U)$/i.test(brand.trim());
+    /^(TELKOMSEL|INDOSAT|IM3|AXIS|XL|TRI|THREE|SMARTFREN|BY\.?U)$/i.test(brand.trim());
 }
 
 function isRobloxBrand(brand) {
