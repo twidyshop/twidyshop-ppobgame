@@ -421,6 +421,25 @@ function isHaybiFlexibleNominal(product) {
     return flagged || /\b(?:BEBAS\s*NOMINAL|NOMINAL\s*BEBAS|CUSTOM\s*NOMINAL|OPEN\s*NOMINAL|INPUT\s*NOMINAL|ISI\s*NOMINAL|NOMINAL\s*SESUAI|SESUAI\s*NOMINAL|FLEXIBLE\s*NOMINAL|ANY\s*NOMINAL|DENOMINASI\s*BEBAS)\b/.test(descriptor);
 }
 
+const HAYBI_GAME_BRANDS = [
+    { brand: 'Roblox', pattern: /\b(?:ROBLOX|ROBUX)\b/ },
+    { brand: 'Magic Chess GoGo', pattern: /MAGIC[\s_-]*CHESS[\s_-]*GO[\s_-]*GO|\bMCGG\b/ },
+    { brand: 'Free Fire', pattern: /\bFREE[\s_-]*FIRE\b|\bFF(?:MAX)?\b/ },
+    { brand: 'PUBG Mobile', pattern: /\bPUBG(?:[\s_-]*MOBILE)?\b|\bPUBGM\b/ },
+    { brand: 'Where Winds Meet', pattern: /WHERE[\s_-]*WINDS[\s_-]*MEET|\bWWM\b/ },
+    { brand: 'Valorant', pattern: /\bVALORANT\b|\bVP\b/ },
+    { brand: 'Genshin Impact', pattern: /GENSHIN[\s_-]*IMPACT|\bGENSHIN\b/ },
+    { brand: 'Honkai Star Rail', pattern: /HONKAI[\s_-]*STAR[\s_-]*RAIL|\bHSR\b/ },
+    { brand: 'Call of Duty', pattern: /CALL[\s_-]*OF[\s_-]*DUTY|\bCODM\b/ },
+    { brand: 'Arena of Valor', pattern: /ARENA[\s_-]*OF[\s_-]*VALOR|\bAOV\b/ },
+    { brand: 'Honor of Kings', pattern: /HONOR[\s_-]*OF[\s_-]*KINGS|\bHOK\b/ },
+    { brand: 'Lords Mobile', pattern: /LORDS[\s_-]*MOBILE/ },
+    { brand: 'Point Blank', pattern: /POINT[\s_-]*BLANK|\bPB\b/ }
+];
+const HAYBI_DIGIFLAZZ_GAMES = [
+    { brand: 'Mobile Legends', pattern: /MOBILE[\s_-]*LEGENDS|\bMLBB\b/ },
+    { brand: 'Ragnarok Origin', pattern: /RAGNAROK[\s_-]*ORIGIN|\bROO\b/ }
+];
 function detectHaybiProduct(product) {
     const sku = String(product.kode_produk || product.kode || product.buyer_sku_code || product.id || '');
     const name = String(product.nama_produk || product.nama || product.product_name || product.produk || '');
@@ -428,8 +447,8 @@ function detectHaybiProduct(product) {
     const haybiText = (sku + ' ' + name + ' ' + brandInfo).toUpperCase();
     const emoneyMatch = HAYBI_EMONEY_BRANDS.find(item => item.pattern.test(haybiText));
     if (emoneyMatch) return { sku, name, brand: emoneyMatch.brand, productType: 'emoney' };
-    if (/\b(?:ROBLOX|ROBUX)\b/.test(haybiText)) return { sku, name, brand: 'Roblox', productType: 'game' };
-    if (/MAGIC[\s_-]*CHESS[\s_-]*GO[\s_-]*GO/.test(haybiText)) return { sku, name, brand: 'Magic Chess GoGo', productType: 'game' };
+    const gameMatch = HAYBI_GAME_BRANDS.find(item => item.pattern.test(haybiText));
+    if (gameMatch) return { sku, name, brand: gameMatch.brand, productType: 'game' };
 
     const operatorText = [product.operator, product.brand, product.kategori, sku, name].filter(Boolean).join(' ').toUpperCase();
     const operators = [
@@ -532,7 +551,19 @@ function isMagicChessGoGoProduct(product) {
 }
 
 function isHaybiSupportedProduct(product) {
-    return product?.product_type === 'data' || isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
+    return product?.product_type === 'data' || product?.product_type === 'game' ||
+        isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
+}
+function isDigiflazzGameProduct(product) {
+    const descriptor = [product?.brand, product?.product_name, product?.category, product?.category_name,
+        product?.buyer_sku_code].filter(Boolean).join(' ').toUpperCase();
+    return HAYBI_GAME_BRANDS.some(item => item.pattern.test(descriptor)) ||
+        HAYBI_DIGIFLAZZ_GAMES.some(item => item.pattern.test(descriptor));
+}
+function isDigiflazzAllowedGame(product) {
+    const descriptor = [product?.brand, product?.product_name, product?.category, product?.category_name,
+        product?.buyer_sku_code].filter(Boolean).join(' ').toUpperCase();
+    return HAYBI_DIGIFLAZZ_GAMES.some(item => item.pattern.test(descriptor));
 }
 
 // Produk inquiry internal (bukan barang jual) tidak boleh masuk pricelist publik.
@@ -545,21 +576,22 @@ function isInternalInquiryProduct(product) {
         /^CEKNAMA.*PLN/.test(name) || /^PLN.*CEKNAMA/.test(name);
 }
 
-// --- KATALOG PRODUK: DIGIFLAZZ + HAYBI KHUSUS E-MONEY ---
+// --- KATALOG PRODUK: ML + RAGNAROK DARI DIGIFLAZZ, GAME LAIN DARI HAYBI ---
 app.get('/api/products', async (req, res) => {
     try {
         const digiProducts = await refreshDigiflazzProducts();
-        // E-Money, Roblox, dan Magic Chess GoGo khusus Haybi. Game lainnya tetap Digiflazz.
-        const digiflazzNonEmoney = digiProducts.filter(product =>
-            !isInternalInquiryProduct(product) &&
-            !isEmoneyBrand(product.brand) && !isRobloxBrand(product.brand) && !isMagicChessGoGoProduct(product)
-        );
+        // Digiflazz hanya untuk Mobile Legends dan Ragnarok Origin. Game lain dipasok Haybi.
+        const digiflazzNonEmoney = digiProducts.filter(product => {
+            if (isInternalInquiryProduct(product) || isEmoneyBrand(product.brand) ||
+                isRobloxBrand(product.brand) || isMagicChessGoGoProduct(product)) return false;
+            return !isDigiflazzGameProduct(product) || isDigiflazzAllowedGame(product);
+        });
         let haybiProducts = [];
         try {
             haybiProducts = await refreshHaybiProducts();
         } catch (haybiError) {
             // Gangguan Haybi tidak boleh mematikan katalog Digiflazz yang sudah berjalan.
-            console.error('[Haybi] Gagal memuat katalog E-Money:', haybiError.message);
+            console.error('[Haybi] Gagal memuat katalog produk:', haybiError.message);
         }
         // Produk gangguan tetap ditampilkan dengan is_available=false; frontend menonaktifkan pemilihannya.
         return res.json({ data: [...digiflazzNonEmoney, ...haybiProducts].filter(product => !isInternalInquiryProduct(product)) });
@@ -879,7 +911,10 @@ app.post('/api/checkout', async (req, res) => {
           console.error('[Checkout] Gagal memperbarui pricelist Digiflazz:', refreshError.message);
           return res.status(503).json({ message: 'Harga produk sedang tidak dapat diperbarui. Silakan coba lagi beberapa saat.' });
         }
-        product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode && String(p.supplier || '') === 'digiflazz' && isDigiflazzProductActive(p) && !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p));
+        product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode &&
+            String(p.supplier || '') === 'digiflazz' && isDigiflazzProductActive(p) &&
+            !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p) &&
+            (!isDigiflazzGameProduct(p) || isDigiflazzAllowedGame(p)));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
       if (requestedSupplier === 'digiflazz' && /\bPLN\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
