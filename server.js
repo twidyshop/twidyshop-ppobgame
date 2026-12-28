@@ -428,7 +428,7 @@ function detectHaybiProduct(product) {
         { brand: 'Telkomsel', pattern: /TELKOMSEL|\bTSEL\b/ },
         { brand: 'Indosat', pattern: /INDOSAT|\bISAT\b|IM3/ },
         { brand: 'Axis', pattern: /\bAXIS\b/ },
-        { brand: 'Smartfren', pattern: /SMARTFREN|\\bSF\\b/ },
+        { brand: 'Smartfren', pattern: /SMARTFREN|\bSF\b/ },
         { brand: 'Tri', pattern: /\bTRI\b|\bTHREE\b|\b3(?:\s|[-_])/ },
         { brand: 'XL', pattern: /\bXL\b|XL[\s_-]*AXIATA/ },
         { brand: 'by.U', pattern: /BY[\s._-]*U|BYU/ }
