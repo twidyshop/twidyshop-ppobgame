@@ -200,7 +200,7 @@
                 <div class="relative">
                     <div id="serviceCategoryScroller" class="flex overflow-x-auto gap-2 md:gap-3 pb-2 hide-scrollbar snap-x pr-8 md:pr-0">
                         <button onclick="switchCategory('game')" id="btnCatGame" class="cat-pill snap-start shrink-0"><i class="fas fa-gamepad text-blue-400"></i> Game</button>
-                        <button onclick="switchCategory('pulsa')" id="btnCatPulsa" class="cat-pill snap-start shrink-0"><i class="fas fa-mobile-alt text-cyan-400"></i> Pulsa</button>
+                        <button onclick="switchCategory('pulsa')" id="btnCatPulsa" class="cat-pill snap-start shrink-0"><i class="fas fa-mobile-alt text-cyan-400"></i> Pulsa & Data</button>
                         <button onclick="switchCategory('emoney')" id="btnCatEmoney" class="cat-pill snap-start shrink-0"><i class="fas fa-wallet text-green-400"></i> E-Money</button>
                         <button onclick="switchCategory('pln')" id="btnCatPln" class="cat-pill snap-start shrink-0"><i class="fas fa-bolt text-yellow-400"></i> Token PLN & Stream</button>
                         <button onclick="switchCategory('tagihan')" id="btnCatTagihan" class="cat-pill snap-start shrink-0"><i class="fas fa-file-invoice-dollar text-purple-400"></i> Tagihan</button>
@@ -313,6 +313,10 @@
                                     </div>
                                     <div id="plnInquiryInfo" class="hidden mb-4"></div>
                                     <div class="mt-6 border-t border-borderDim/50 pt-5">
+                                        <div id="pulsaTypeTabs" class="hidden grid grid-cols-2 gap-2 mb-4">
+                                            <button type="button" id="btnPulsaTypePulsa" onclick="switchPulsaType('pulsa')" class="py-2.5 rounded-lg border border-blue-500 bg-blue-600/15 text-white text-xs font-bold"><i class="fas fa-mobile-alt mr-1.5"></i> Pulsa</button>
+                                            <button type="button" id="btnPulsaTypeData" onclick="switchPulsaType('data')" class="py-2.5 rounded-lg border border-borderDim bg-bgInput text-textMuted text-xs font-bold"><i class="fas fa-wifi mr-1.5"></i> Paket Data</button>
+                                        </div>
                                         <div class="flex items-center justify-between mb-3">
                                             <h3 class="text-xs md:text-sm font-bold text-white" id="titleNominal">Pilih Nominal</h3>
                                         </div>
@@ -971,6 +975,7 @@
         };
 
         let currentCategory = 'game';
+        let activePulsaType = 'pulsa';
         let allDigiflazzProducts = [];
         let allDigitalProducts = [];
         let activeItem = null; // Diubah agar awal masuk web tidak langsung terbuka produk apapun
@@ -1773,6 +1778,15 @@
             document.getElementById('activeItemImg').src = activeItem.img;
             
             const isGame = cat === 'game';
+            if (cat === 'pulsa') {
+                activePulsaType = 'pulsa';
+                document.getElementById('pulsaTypeTabs')?.classList.remove('hidden');
+                document.getElementById('btnPulsaTypePulsa').className = 'py-2.5 rounded-lg border border-blue-500 bg-blue-600/15 text-white text-xs font-bold';
+                document.getElementById('btnPulsaTypeData').className = 'py-2.5 rounded-lg border border-borderDim bg-bgInput text-textMuted text-xs font-bold';
+                document.getElementById('titleNominal').innerText = 'Pilih Nominal Pulsa';
+            } else {
+                document.getElementById('pulsaTypeTabs')?.classList.add('hidden');
+            }
             const isPln = cat === 'pln' && activeItem.id === 'pln';
             const isTagihan = cat === 'tagihan';
             
@@ -1987,6 +2001,24 @@
             }
         }
 
+        function switchPulsaType(type) {
+            if (currentCategory !== 'pulsa' || !['pulsa', 'data'].includes(type)) return;
+            activePulsaType = type;
+            selectedProduct = null;
+            const pulsaBtn = document.getElementById('btnPulsaTypePulsa');
+            const dataBtn = document.getElementById('btnPulsaTypeData');
+            if (pulsaBtn && dataBtn) {
+                pulsaBtn.className = type === 'pulsa'
+                    ? 'py-2.5 rounded-lg border border-blue-500 bg-blue-600/15 text-white text-xs font-bold'
+                    : 'py-2.5 rounded-lg border border-borderDim bg-bgInput text-textMuted text-xs font-bold';
+                dataBtn.className = type === 'data'
+                    ? 'py-2.5 rounded-lg border border-blue-500 bg-blue-600/15 text-white text-xs font-bold'
+                    : 'py-2.5 rounded-lg border border-borderDim bg-bgInput text-textMuted text-xs font-bold';
+            }
+            document.getElementById('titleNominal').innerText = type === 'data' ? 'Pilih Paket Data' : 'Pilih Nominal Pulsa';
+            renderNominals();
+        }
+
         function renderNominals() {
             const container = document.getElementById('nominalContainer');
             if(allDigiflazzProducts.length === 0) {
@@ -1996,6 +2028,12 @@
 
             activeNominals = allDigiflazzProducts.filter(p => {
                 if (!p.brand) return false;
+                if (currentCategory === 'pulsa') {
+                    if (activePulsaType === 'data') return p.supplier === 'haybi' && p.product_type === 'data' &&
+                        p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
+                    return p.supplier === 'digiflazz' &&
+                        p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
+                }
                 return p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
             });
             
