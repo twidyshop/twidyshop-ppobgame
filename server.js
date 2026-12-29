@@ -92,9 +92,116 @@ async function getNuiteeFacilityNames(config) {
     }
     return nuiteeFacilityNamesCache || new Map();
 }
+function hotelPdfEscape(value) {
+    return String(value ?? '-').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[^\\x20-\\x7E]/g, ' ').replace(/\\\\/g, '\\\\\\\\').replace(/\\(/g, '\\\\(').replace(/\\)/g, '\\\\)');
+}
+function createHotelInvoicePdf(order) {
+    const nights = Math.max(1, Math.round((new Date(order.stay?.checkout) - new Date(order.stay?.checkin)) / 86400000) || 1);
+    const invoiceNo = 'TSH-' + String(order.token || '').slice(0, 12).toUpperCase();
+    const booking = order.booking || {};
+    const lines = [
+        'TWIDY SHOP',
+        'HOTEL RESERVATION INVOICE',
+        'Invoice No: ' + invoiceNo,
+        'Invoice Date: ' + new Date(order.createdAt || Date.now()).toLocaleDateString('en-GB', { timeZone: 'Asia/Jakarta' }),
+        ' ',
+        'BILLED FOR HOTEL RESERVATION',
+        'Hotel: ' + (order.hotel?.name || 'Hotel'),
+        'Address: ' + (order.hotel?.address || '-'),
+        ' ',
+        'RESERVATION DETAILS',
+        'Guest: ' + [order.holder?.firstName, order.holder?.lastName].filter(Boolean).join(' '),
+        'Email: ' + (order.holder?.email || '-'),
+        'Check-in: ' + (order.stay?.checkin || '-'),
+        'Check-out: ' + (order.stay?.checkout || '-'),
+        'Duration: ' + nights + ' night(s)',
+        'Rooms: ' + (order.stay?.rooms || 1),
+        'Room type: ' + (order.room?.name || '-'),
+        'Meal plan: ' + (order.room?.boardName || '-'),
+        'Booking ID: ' + (booking.bookingId || '-'),
+        'Confirmation code: ' + (booking.hotelConfirmationCode || '-'),
+        ' ',
+        'TOTAL PAID: ' + (order.currency || 'IDR') + ' ' + Number(order.amount || 0).toLocaleString('en-US'),
+        ' ',
+        'TWIDY SHOP - PAID - RECEIPT',
+        'PAYMENT STATUS: ' + (order.paymentStatus || 'PAID'),
+        'BOOKING STATUS: ' + (order.status || '-'),
+        ' ',
+        'If you have any questions, please contact us',
+        'Email: twidy@outlook.jp   Phone: 628970108026',
+        'twidyshop.my.id'
+    ];
+    const wrapped = [];
+    for (const line of lines) {
+        if (!line) { wrapped.push(''); continue; }
+        for (let i = 0; i < line.length; i += 82) wrapped.push(line.slice(i, i + 82));
+    }
+    const commands = ['BT', '/F1 10 Tf', '48 794 Td', '14 TL'];
+    for (const line of wrapped) commands.push('(' + hotelPdfEscape(line) + ') Tj', 'T*');
+    commands.push('ET');
+    const stream = commands.join('\\n');
+    const objects = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        '<< /Length ' + Buffer.byteLength(stream, 'ascii') + ' >>\\nstream\\n' + stream + '\\nendstream'
+    ];
+    let pdf = '%PDF-1.4\\n';
+    const offsets = [0];
+    for (let i = 0; i < objects.length; i++) {
+        offsets.push(Buffer.byteLength(pdf, 'ascii'));
+        pdf += (i + 1) + ' 0 obj\\n' + objects[i] + '\\nendobj\\n';
+    }
+    const xref = Buffer.byteLength(pdf, 'ascii');
+    pdf += 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
+    for (let i = 1; i < offsets.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \\n';
+    pdf += 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\\nstartxref\\n' + xref + '\\n%%EOF';
+    return Buffer.from(pdf, 'ascii');
+}
+const hotelInvoiceInFlight = new Set();
+async function sendHotelInvoiceEmail(order) {
+    const resendKey = process.env.RESEND_API_KEY;
+    const email = String(order?.holder?.email || '').trim().toLowerCase();
+    const token = String(order?.token || '');
+    if (!resendKey || !token || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return false;
+    if (String(order.status || '').toUpperCase() !== 'CONFIRMED' || order.invoiceEmailSentAt || hotelInvoiceInFlight.has(token)) return false;
+    hotelInvoiceInFlight.add(token);
+    try {
+        const invoiceNo = 'TSH-' + token.slice(0, 12).toUpperCase();
+        const hotelName = receiptEscape(order.hotel?.name || 'Hotel');
+        const bookingId = receiptEscape(order.booking?.bookingId || '-');
+        const confirmation = receiptEscape(order.booking?.hotelConfirmationCode || '-');
+        const pdf = createHotelInvoicePdf(order);
+        const html = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px"><div style="text-align:center;padding:8px 0 18px"><div style="font-size:25px;font-weight:800;letter-spacing:2px;color:#2563eb">TWIDY SHOP</div><div style="font-size:12px;color:#64748b">Hotel reservation invoice</div></div><div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px"><div style="text-align:center;color:#15803d;font-weight:900;letter-spacing:2px">PAID · BOOKING CONFIRMED</div><h2 style="text-align:center">INVOICE ' + invoiceNo + '</h2><p>Terima kasih telah memesan hotel melalui TwidyShop. Invoice PDF terlampir pada email ini.</p><p><strong>Hotel:</strong> ' + hotelName + '<br><strong>Booking ID:</strong> ' + bookingId + '<br><strong>Confirmation code:</strong> ' + confirmation + '<br><strong>Check-in:</strong> ' + receiptEscape(order.stay?.checkin || '-') + '<br><strong>Check-out:</strong> ' + receiptEscape(order.stay?.checkout || '-') + '<br><strong>Total:</strong> ' + receiptEscape(order.currency || 'IDR') + ' ' + Number(order.amount || 0).toLocaleString('id-ID') + '</p><p style="font-size:12px;color:#64748b">Simpan invoice PDF terlampir sebagai bukti pembayaran dan reservasi.</p></div><p style="font-size:12px;line-height:1.6;color:#64748b;text-align:center;margin-top:18px">If you have any questions, please contact us<br>Email: twidy@outlook.jp · Phone: 628970108026</p></div>';
+        await axios.post('https://api.resend.com/emails', {
+            from: 'Twidy Shop <noreply@twidyshop.my.id>',
+            to: email,
+            subject: 'Invoice Hotel TwidyShop - ' + invoiceNo,
+            html,
+            attachments: [{ filename: 'Invoice-TwidyShop-' + invoiceNo + '.pdf', content: pdf.toString('base64') }]
+        }, { headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json', 'Idempotency-Key': 'twidyshop-hotel-invoice-' + token }, timeout: 20000 });
+        const latest = readHotelOrders();
+        const saved = latest.find(item => item.token === token);
+        if (saved && !saved.invoiceEmailSentAt) {
+            saved.invoiceEmailSentAt = new Date().toISOString();
+            saveHotelOrders(latest);
+            order.invoiceEmailSentAt = saved.invoiceEmailSentAt;
+        }
+        return true;
+    } catch (error) {
+        console.error('[Nuitee Hotel Invoice] Gagal mengirim invoice:', token, error.response?.data || error.message);
+        return false;
+    } finally {
+        hotelInvoiceInFlight.delete(token);
+    }
+}
+
 function hotelOrderPublicView(order) {
     return {
-        token: order.token, status: order.status, hotel: order.hotel, stay: order.stay,
+        token: order.token, status: order.status, paymentStatus: order.paymentStatus || 'PENDING',
+        invoiceEmailSentAt: order.invoiceEmailSentAt || null, hotel: order.hotel, stay: order.stay,
         room: order.room, rooms: order.room?.rooms || [], amount: order.amount, currency: order.currency,
         holder: order.holder ? { firstName: order.holder.firstName, lastName: order.holder.lastName, email: order.holder.email } : null,
         guests: Array.isArray(order.guests) ? order.guests.map(g => ({ firstName: g.firstName, lastName: g.lastName, occupancyNumber: g.occupancyNumber })) : [],
@@ -961,10 +1068,28 @@ app.post('/api/transactions/otp/request', async (req, res) => {
         store.rates[emailRateKey] = emailRate;
         store.rates[ipRateKey] = ipRate;
 
-        const matches = readDB().filter(t =>
-            String(t.target_id || '').trim().toLowerCase() === email &&
-            t.is_digital === true
+        const digitalMatches = readDB().filter(t =>
+            String(t.target_id || '').trim().toLowerCase() === email && t.is_digital === true
         );
+        const hotelMatches = readHotelOrders().filter(order =>
+            String(order.holder?.email || '').trim().toLowerCase() === email
+        ).map(order => ({
+            order_id: 'HOTEL-' + String(order.token || '').slice(0, 16).toUpperCase(),
+            customer_email: email,
+            target_id: order.hotel?.name || 'Hotel',
+            product_name: 'Hotel - ' + String(order.hotel?.name || 'Reservasi Hotel'),
+            amount: Number(order.amount || 0),
+            status: ['CONFIRMED'].includes(String(order.status || '').toUpperCase()) ? 'SUKSES'
+                : ['CANCELLED', 'FAILED', 'REJECTED'].includes(String(order.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
+            payment_status: order.paymentStatus || 'PAID',
+            sn: order.status === 'CONFIRMED'
+                ? 'Booking ID: ' + String(order.booking?.bookingId || '-') + '\\nKode konfirmasi: ' + String(order.booking?.hotelConfirmationCode || '-') + '\\nCheck-in: ' + String(order.stay?.checkin || '-') + '\\nCheck-out: ' + String(order.stay?.checkout || '-')
+                : 'Status reservasi: ' + String(order.status || 'DIPROSES'),
+            created_at: order.createdAt,
+            hotel_order: true,
+            invoice_email_sent_at: order.invoiceEmailSentAt || null
+        }));
+        const matches = [...digitalMatches, ...hotelMatches];
         if (matches.length) {
             const code = String(crypto.randomInt(100000, 1000000));
             store.challenges[emailKey] = {
@@ -1037,11 +1162,33 @@ app.post('/api/transactions/otp/verify', (req, res) => {
         }
         delete store.challenges[emailKey];
         saveTransactionOtpStore(store);
-        const matches = readDB()
-            .filter(t => String(t.target_id || '').trim().toLowerCase() === email && t.is_digital === true)
+        const digitalMatches = readDB()
+            .filter(t => String(t.target_id || '').trim().toLowerCase() === email && t.is_digital === true);
+        const hotelMatches = readHotelOrders()
+            .filter(order => String(order.holder?.email || '').trim().toLowerCase() === email)
+            .map(order => ({
+                order_id: 'HOTEL-' + String(order.token || '').slice(0, 16).toUpperCase(),
+                customer_email: email,
+                target_id: order.hotel?.name || 'Hotel',
+                product_name: 'Hotel - ' + String(order.hotel?.name || 'Reservasi Hotel'),
+                amount: Number(order.amount || 0),
+                status: String(order.status || '').toUpperCase() === 'CONFIRMED' ? 'SUKSES'
+                    : ['CANCELLED', 'FAILED', 'REJECTED'].includes(String(order.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
+                payment_status: order.paymentStatus || 'PAID',
+                sn: String(order.status || '').toUpperCase() === 'CONFIRMED'
+                    ? 'Booking ID: ' + String(order.booking?.bookingId || '-') + '\\nKode konfirmasi: ' + String(order.booking?.hotelConfirmationCode || '-') + '\\nCheck-in: ' + String(order.stay?.checkin || '-') + '\\nCheck-out: ' + String(order.stay?.checkout || '-')
+                    : 'Status reservasi: ' + String(order.status || 'DIPROSES'),
+                created_at: order.createdAt,
+                hotel_order: true,
+                invoice_email_sent_at: order.invoiceEmailSentAt || null
+            }));
+        const matches = [...digitalMatches, ...hotelMatches]
             .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
             .slice(0, 20);
-        return res.status(200).json(publicOtpTransactions(matches));
+        return res.status(200).json(publicOtpTransactions(matches).map((item, index) => {
+            const source = matches[index];
+            return { ...item, customer_email: source.customer_email || email, hotel_order: Boolean(source.hotel_order), payment_status: source.payment_status || null };
+        }));
     } catch (error) {
         console.error('[Transaction OTP] Verify error:', error.message);
         return res.status(500).json({ message: 'Terjadi kesalahan. Silakan coba lagi.' });
@@ -1664,6 +1811,8 @@ app.post('/api/hotels/prebook', async (req, res) => {
             token, status: 'PAYMENT_PENDING', environment: cfg.environment,
             prebookId: data.prebookId, transactionId: data.transactionId, secretKey: data.secretKey,
             holder: { firstName, lastName, email },
+            paymentStatus: 'PENDING',
+            invoiceEmailSentAt: null,
             guests: occupancies.map((occupancy, index) => ({ occupancyNumber: index + 1, firstName, lastName, email })),
             hotel: { id: String(hotel.id || data.hotelId || ''), name: String(hotel.name || 'Hotel').slice(0, 160), image: String(hotel.image || '').slice(0, 1000), address: String(hotel.address || '').slice(0, 300) },
             stay: { checkin: String(stay.checkin || ''), checkout: String(stay.checkout || ''), adults: occupancies.reduce((sum, item) => sum + (Number(item.adults) || 1), 0), rooms: roomList.length, occupancies },
@@ -1704,10 +1853,13 @@ app.post('/api/hotels/complete', async (req, res) => {
         }, nuiteeRequestConfig(cfg.apiKey, 70000));
         const data = response.data?.data || response.data || {};
         order.booking = data;
+        order.paymentStatus = 'PAID';
+        order.paymentConfirmedAt = order.paymentConfirmedAt || new Date().toISOString();
         order.status = String(data.status || 'CONFIRMED').toUpperCase();
-        if (!['CONFIRMED', 'PENDING', 'PENDING_CONFIRMATION'].includes(order.status)) order.status = 'CONFIRMED';
+        if (!['CONFIRMED', 'PENDING', 'PENDING_CONFIRMATION', 'CANCELLED', 'FAILED', 'REJECTED'].includes(order.status)) order.status = 'CONFIRMED';
         order.completedAt = new Date().toISOString();
         orders[index] = order; saveHotelOrders(orders);
+        if (order.status === 'CONFIRMED') await sendHotelInvoiceEmail(order);
         return res.json({ success: true, order: hotelOrderPublicView(order) });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
@@ -1736,6 +1888,7 @@ app.get('/api/hotels/order/:token', async (req, res) => {
                 order.booking = latest.data.data;
                 order.status = String(latest.data.data.status || order.status).toUpperCase();
                 orders[index] = order; saveHotelOrders(orders);
+                if (order.status === 'CONFIRMED') await sendHotelInvoiceEmail(order);
             }
         } catch (error) { console.warn('[Nuitee Hotel Booking Refresh]', error.response?.status || '', error.message); }
     }
