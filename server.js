@@ -162,39 +162,39 @@ function checkoutAbuseGuard(req, res, next) {
     if (!ip) return res.status(503).json({ message: 'Checkout tidak dapat memverifikasi koneksi. Silakan coba lagi.' });
     const key = checkoutAbuseKey(ip);
     const now = Date.now();
-    const windowMs = 10 * 60 * 1000;
-    const shortWindowMs = 60 * 1000;
+    const windowMs = 30 * 60 * 1000;
     const blockMs = 60 * 60 * 1000;
     const records = readCheckoutAbuse();
-    const record = records[key] && typeof records[key] === 'object' ? records[key] : { attempts: [], blockedUntil: 0 };
+    const record = records[key] && typeof records[key] === 'object' ? records[key] : { blockedUntil: 0 };
     if (Number(record.blockedUntil) > now) {
-        return res.status(429).json({ message: 'Terlalu banyak percobaan checkout. Akses checkout dari jaringan ini dibatasi sementara. Silakan coba lagi nanti.' });
+        return res.status(429).json({ message: 'Terlalu banyak transaksi yang tidak diselesaikan dari jaringan ini. Checkout dibatasi sementara selama 1 jam.' });
     }
-    const attempts = (Array.isArray(record.attempts) ? record.attempts : [])
-        .map(Number).filter(ts => Number.isFinite(ts) && ts > now - windowMs);
-    attempts.push(now);
-    const recentMinute = attempts.filter(ts => ts > now - shortWindowMs).length;
-    if (attempts.length >= 10) {
-        record.attempts = attempts;
+
+    // Hitung order Midtrans yang benar-benar berhasil dibuat, bukan request checkout mentah.
+    // UNPAID masih dihitung; order yang sudah dibayar tidak dihitung meski supplier kemudian gagal.
+    const recentUnpaid = readDB().filter(trx => {
+        if (trx.checkout_ip_hash !== key) return false;
+        const createdAt = new Date(trx.created_at || 0).getTime();
+        if (!Number.isFinite(createdAt) || createdAt <= now - windowMs) return false;
+        const paymentStatus = String(trx.payment_status || '').toLowerCase();
+        return String(trx.status || '').toUpperCase() === 'UNPAID' ||
+            ['expire', 'cancel', 'deny'].includes(paymentStatus);
+    }).length;
+
+    if (recentUnpaid >= 5) {
         record.blockedUntil = now + blockMs;
         records[key] = record;
         saveCheckoutAbuse(records);
-        console.warn('[Checkout Abuse] IP hash diblokir sementara setelah percobaan checkout berulang.');
-        return res.status(429).json({ message: 'Terlalu banyak percobaan checkout. Akses dari jaringan ini dibatasi selama 1 jam.' });
+        console.warn('[Checkout Abuse] Checkout dibatasi setelah 5 order belum dibayar/kedaluwarsa dalam 30 menit.');
+        return res.status(429).json({ message: 'Terlalu banyak transaksi yang belum dibayar atau kedaluwarsa. Checkout dari jaringan ini dibatasi selama 1 jam.' });
     }
-    record.attempts = attempts;
+
     record.blockedUntil = 0;
     records[key] = record;
-    // Hapus catatan yang sudah tidak relevan agar file tetap kecil.
     for (const [storedKey, stored] of Object.entries(records)) {
-        const validAttempts = Array.isArray(stored?.attempts) ? stored.attempts.filter(ts => Number(ts) > now - windowMs) : [];
-        if (Number(stored?.blockedUntil) <= now && validAttempts.length === 0) delete records[storedKey];
-        else if (storedKey !== key) stored.attempts = validAttempts;
+        if (Number(stored?.blockedUntil) <= now) delete records[storedKey];
     }
     saveCheckoutAbuse(records);
-    if (recentMinute >= 5) {
-        return res.status(429).json({ message: 'Percobaan checkout terlalu cepat. Tunggu sebentar sebelum mencoba lagi.' });
-    }
     next();
 }
 
@@ -1143,6 +1143,8 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
       is_digital: isDigital === true, is_pasca: isPasca === true, download_url: '', cart_items: finalCartItems,
       payment_type: directQrisEnabled ? 'qris' : 'snap',
       midtrans_transaction_id: paymentResponse.transaction_id || '',
+      checkout_ip_hash: checkoutAbuseKey(req.ip || req.socket?.remoteAddress || ''),
+      payment_status: String(paymentResponse.transaction_status || 'pending').toLowerCase(),
       created_at: new Date().toISOString()
     });
     saveDB(db);
@@ -1176,7 +1178,11 @@ app.post('/api/webhook', async (req, res) => {
       return res.status(400).send('Transaction verification failed');
     }
     if (transaction_status === 'settlement' || transaction_status === 'capture') {
-        if (['SUKSES', 'DIPROSES', 'GAGAL'].includes(trx.status)) return res.status(200).send("OK");
+        trx.payment_status = String(transaction_status).toLowerCase();
+        if (['SUKSES', 'DIPROSES', 'GAGAL'].includes(trx.status)) {
+            saveDB(db);
+            return res.status(200).send("OK");
+        }
         
         if (trx.is_digital) {
             trx.status = 'SUKSES';
@@ -1277,6 +1283,7 @@ app.post('/api/webhook', async (req, res) => {
             saveDB(db);
         }
     } else if (['expire', 'cancel', 'deny'].includes(transaction_status)) {
+        trx.payment_status = String(transaction_status).toLowerCase();
         trx.status = 'GAGAL';
         saveDB(db);
     }
