@@ -395,7 +395,7 @@
                 <div class="flex justify-between items-center pb-4 border-b border-borderDim">
                     <div>
                         <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2"><i class="fas fa-receipt text-blue-500"></i> Riwayat Transaksi</h2>
-                        <p class="text-textMuted text-xs mt-1">Cari dengan Order ID. Jika lupa Order ID untuk pembelian produk digital, gunakan email transaksi dan verifikasi OTP. Untuk transaksi dengan nomor HP, hubungi CS.</p>
+                        <p class="text-textMuted text-xs mt-1">Cari dengan Order ID. Jika lupa Order ID untuk pembelian produk digital atau hotel, gunakan email transaksi dan verifikasi OTP. Untuk transaksi dengan nomor HP, hubungi CS.</p>
                     </div>
                 </div>
 
@@ -2351,7 +2351,7 @@
             const message = document.getElementById('transactionOtpMessage');
             const button = document.getElementById('searchTransactionButton');
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                message.textContent = 'Masukkan email yang digunakan saat membeli produk digital.';
+                message.textContent = 'Masukkan email yang digunakan saat membeli produk digital atau memesan hotel.';
                 panel.classList.remove('hidden');
                 return;
             }
