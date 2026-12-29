@@ -22,6 +22,7 @@ app.use(express.static('public', {
 const dbFile = path.join(__dirname, 'transactions.json');
 const digitalDbFile = path.join(__dirname, 'digital_products.json');
 const popularProductsFile = path.join(__dirname, 'popular_products.json');
+const hotelOrdersFile = path.join(__dirname, 'hotel_orders.json');
 
 
 const readDB = () => {
@@ -47,6 +48,41 @@ const readDigitalDB = () => {
 const saveDigitalDB = (data) => {
     fs.writeFileSync(digitalDbFile, JSON.stringify(data, null, 2));
 };
+
+// Data hotel disimpan terpisah agar tidak menyentuh database transaksi PPOB.
+const readHotelOrders = () => {
+    try {
+        if (!fs.existsSync(hotelOrdersFile)) return [];
+        const data = JSON.parse(fs.readFileSync(hotelOrdersFile, 'utf8'));
+        return Array.isArray(data) ? data : [];
+    } catch (_) { return []; }
+};
+const saveHotelOrders = data => fs.writeFileSync(hotelOrdersFile, JSON.stringify(data.slice(-3000), null, 2));
+const NUITEE_SEARCH_BASE = 'https://api.liteapi.travel/v3.0';
+const NUITEE_BOOK_BASE = 'https://book.liteapi.travel/v3.0';
+function getNuiteeConfig() {
+    const apiKey = String(process.env.NUITEE_API_KEY || '').trim();
+    const environment = String(process.env.NUITEE_ENV || 'sandbox').trim().toLowerCase();
+    if (!apiKey || !['sandbox', 'production'].includes(environment)) return null;
+    return { apiKey, environment, publicKey: environment === 'production' ? 'live' : 'sandbox' };
+}
+function nuiteeRequestConfig(apiKey, timeout = 20000) {
+    return { headers: { 'X-API-Key': apiKey, Accept: 'application/json', 'Content-Type': 'application/json' }, timeout };
+}
+function hotelOrderPublicView(order) {
+    return {
+        token: order.token, status: order.status, hotel: order.hotel, stay: order.stay,
+        room: order.room, amount: order.amount, currency: order.currency,
+        holder: order.holder ? { firstName: order.holder.firstName, lastName: order.holder.lastName, email: order.holder.email } : null,
+        booking: order.booking ? {
+            bookingId: order.booking.bookingId, hotelConfirmationCode: order.booking.hotelConfirmationCode,
+            status: order.booking.status, start: order.booking.start, end: order.booking.end,
+            cancellationPolicies: order.booking.cancellationPolicies
+        } : null,
+        errorMessage: order.publicError || null, createdAt: order.createdAt
+    };
+}
+
 
 let snap = new midtransClient.Snap({
   isProduction: true,
@@ -1192,6 +1228,212 @@ app.post('/api/digiflazz-webhook', (req, res) => {
   } catch (error) {
     return res.status(500).send("Error");
   }
+});
+
+// --- HOTEL BOOKING: NUITEE CONNECT (SANDBOX/PRODUCTION) ---
+app.get('/api/hotels/config', (req, res) => {
+    const cfg = getNuiteeConfig();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ enabled: Boolean(cfg), environment: cfg?.environment || 'not_configured', currency: 'IDR' });
+});
+
+app.post('/api/hotels/search', async (req, res) => {
+    const cfg = getNuiteeConfig();
+    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi. Admin perlu mengisi NUITEE_API_KEY dan NUITEE_ENV=sandbox.' });
+    const cityName = String(req.body?.cityName || '').trim().slice(0, 100);
+    const countryCode = String(req.body?.countryCode || 'ID').trim().toUpperCase();
+    const checkin = String(req.body?.checkin || '');
+    const checkout = String(req.body?.checkout || '');
+    const adults = Math.max(1, Math.min(8, Number.parseInt(req.body?.adults, 10) || 2));
+    const rooms = Math.max(1, Math.min(3, Number.parseInt(req.body?.rooms, 10) || 1));
+    const dateOk = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'));
+    if (!cityName || !/^[A-Z]{2}$/.test(countryCode) || !dateOk(checkin) || !dateOk(checkout) ||
+        new Date(checkout) <= new Date(checkin) || new Date(checkin) < new Date(new Date().toISOString().slice(0, 10))) {
+        return res.status(400).json({ success: false, message: 'Tujuan atau tanggal menginap tidak valid.' });
+    }
+    try {
+        const config = nuiteeRequestConfig(cfg.apiKey, 25000);
+        const hotelListResponse = await axios.get(NUITEE_SEARCH_BASE + '/data/hotels', {
+            ...config, params: { countryCode, cityName, offset: 0, limit: 40, timeout: 12 }
+        });
+        const hotelList = Array.isArray(hotelListResponse.data?.data) ? hotelListResponse.data.data : [];
+        if (!hotelList.length) return res.json({ success: true, data: [], message: 'Belum ada hotel yang cocok di tujuan tersebut.' });
+        const hotelIds = hotelList.map(h => String(h.id || h.hotelId || '')).filter(Boolean).slice(0, 40);
+        const occupancies = Array.from({ length: rooms }, () => ({ adults, children: [] }));
+        const ratesResponse = await axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
+            hotelIds, occupancies, currency: 'IDR', guestNationality: 'ID',
+            checkin, checkout, timeout: 12, roomMapping: true, maxRatesPerHotel: 8
+        }, config);
+        const rateRows = Array.isArray(ratesResponse.data?.data) ? ratesResponse.data.data : [];
+        const rateMap = new Map(rateRows.map(row => [String(row.hotelId), row]));
+        const hotels = hotelList.map(hotel => {
+            const id = String(hotel.id || hotel.hotelId || '');
+            const rateData = rateMap.get(id);
+            const roomTypes = Array.isArray(rateData?.roomTypes) ? rateData.roomTypes : [];
+            const offers = roomTypes.flatMap(room => (Array.isArray(room.rates) ? room.rates : []).map(rate => ({
+                ...rate, offerId: room.offerId || rate.offerId || null, roomTypeId: room.roomTypeId || null
+            }))).filter(rate => rate.offerId && Number(rate.retailRate?.total?.[0]?.amount) > 0);
+            const prices = offers.map(rate => Number(rate.retailRate.total[0].amount)).filter(Number.isFinite);
+            if (!offers.length) return null;
+            return {
+                id, name: hotel.name || hotel.hotelName || 'Hotel',
+                address: hotel.address || '', city: hotel.city || cityName,
+                country: hotel.country || countryCode, stars: Number(hotel.stars || 0),
+                rating: Number(hotel.rating || 0), reviewCount: Number(hotel.review_count || hotel.reviewCount || 0),
+                image: hotel.main_photo || hotel.mainPhoto || hotel.thumbnail || '',
+                minPrice: Math.min(...prices), currency: offers[0].retailRate.total[0].currency || 'IDR',
+                offerCount: offers.length
+            };
+        }).filter(Boolean).sort((a, b) => a.minPrice - b.minPrice);
+        return res.json({ success: true, data: hotels, stay: { checkin, checkout, adults, rooms, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
+    } catch (error) {
+        const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
+        console.error('[Nuitee Hotel Search]', error.response?.status || '', detail || error.message);
+        return res.status(502).json({ success: false, message: detail || 'Pencarian hotel sedang bermasalah. Silakan coba lagi.' });
+    }
+});
+
+app.post('/api/hotels/detail', async (req, res) => {
+    const cfg = getNuiteeConfig();
+    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi.' });
+    const hotelId = String(req.body?.hotelId || '').trim();
+    const checkin = String(req.body?.checkin || '');
+    const checkout = String(req.body?.checkout || '');
+    const adults = Math.max(1, Math.min(8, Number.parseInt(req.body?.adults, 10) || 2));
+    const rooms = Math.max(1, Math.min(3, Number.parseInt(req.body?.rooms, 10) || 1));
+    if (!/^[a-zA-Z0-9_-]{3,40}$/.test(hotelId) || !/^\d{4}-\d{2}-\d{2}$/.test(checkin) || !/^\d{4}-\d{2}-\d{2}$/.test(checkout) || new Date(checkout) <= new Date(checkin)) {
+        return res.status(400).json({ success: false, message: 'Data hotel atau tanggal tidak valid.' });
+    }
+    try {
+        const config = nuiteeRequestConfig(cfg.apiKey, 25000);
+        const [detailResponse, ratesResponse] = await Promise.all([
+            axios.get(NUITEE_SEARCH_BASE + '/data/hotel', { ...config, params: { hotelId, timeout: 10 } }),
+            axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
+                hotelIds: [hotelId],
+                occupancies: Array.from({ length: rooms }, () => ({ adults, children: [] })),
+                currency: 'IDR', guestNationality: 'ID', checkin, checkout,
+                timeout: 12, roomMapping: true, maxRatesPerHotel: 20
+            }, config)
+        ]);
+        const hotel = detailResponse.data?.data || {};
+        const row = (ratesResponse.data?.data || []).find(item => String(item.hotelId) === hotelId);
+        const roomTypes = Array.isArray(row?.roomTypes) ? row.roomTypes : [];
+        const rates = roomTypes.flatMap(room => (room.rates || []).map(rate => ({
+            ...rate, offerId: room.offerId || rate.offerId || null, roomTypeId: room.roomTypeId || null
+        }))).filter(rate => rate.offerId && Number(rate.retailRate?.total?.[0]?.amount) > 0);
+        rates.sort((a, b) => Number(a.retailRate.total[0].amount) - Number(b.retailRate.total[0].amount));
+        return res.json({ success: true, data: { ...hotel, id: hotel.id || hotelId, rates } });
+    } catch (error) {
+        const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
+        console.error('[Nuitee Hotel Detail]', error.response?.status || '', detail || error.message);
+        return res.status(502).json({ success: false, message: detail || 'Detail hotel dan ketersediaan kamar gagal dimuat.' });
+    }
+});
+
+app.post('/api/hotels/prebook', async (req, res) => {
+    const cfg = getNuiteeConfig();
+    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi.' });
+    const offerId = String(req.body?.offerId || '').trim();
+    const holder = req.body?.holder || {};
+    const firstName = String(holder.firstName || '').trim().slice(0, 80);
+    const lastName = String(holder.lastName || '').trim().slice(0, 80);
+    const email = String(holder.email || '').trim().slice(0, 160);
+    const hotel = req.body?.hotel || {};
+    const stay = req.body?.stay || {};
+    const room = req.body?.room || {};
+    if (!offerId || offerId.length > 5000 || !firstName || !lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ success: false, message: 'Nama dan email pemesan harus diisi dengan benar.' });
+    }
+    try {
+        const response = await axios.post(NUITEE_BOOK_BASE + '/rates/prebook?timeout=60', {
+            offerId, usePaymentSdk: true, booker: { firstName, lastName, email }
+        }, nuiteeRequestConfig(cfg.apiKey, 70000));
+        const data = response.data?.data || {};
+        if (!data.prebookId || !data.transactionId || !data.secretKey) throw new Error('Nuitee tidak mengembalikan data sesi pembayaran lengkap.');
+        const token = crypto.randomBytes(24).toString('hex');
+        const price = Number(data.price || data.retailRate?.total?.[0]?.amount || data.roomTypes?.[0]?.rates?.[0]?.retailRate?.total?.[0]?.amount);
+        const currency = String(data.currency || data.roomTypes?.[0]?.rates?.[0]?.retailRate?.total?.[0]?.currency || 'IDR');
+        const orders = readHotelOrders();
+        const order = {
+            token, status: 'PAYMENT_PENDING', environment: cfg.environment,
+            prebookId: data.prebookId, transactionId: data.transactionId, secretKey: data.secretKey,
+            holder: { firstName, lastName, email },
+            guests: [{ occupancyNumber: 1, firstName, lastName, email }],
+            hotel: { id: String(hotel.id || data.hotelId || ''), name: String(hotel.name || 'Hotel').slice(0, 160), image: String(hotel.image || '').slice(0, 1000), address: String(hotel.address || '').slice(0, 300) },
+            stay: { checkin: String(stay.checkin || ''), checkout: String(stay.checkout || ''), adults: Number(stay.adults) || 2, rooms: Number(stay.rooms) || 1 },
+            room: { name: String(room.name || '').slice(0, 200), boardName: String(room.boardName || '').slice(0, 100), refundableTag: String(room.refundableTag || '').slice(0, 20) },
+            amount: Number.isFinite(price) ? price : null, currency,
+            createdAt: new Date().toISOString()
+        };
+        orders.push(order); saveHotelOrders(orders);
+        return res.json({
+            success: true, orderToken: token, amount: order.amount, currency,
+            environment: cfg.environment, publicKey: cfg.publicKey, secretKey: data.secretKey,
+            returnUrl: '/?hotel_payment=success&ref=' + token
+        });
+    } catch (error) {
+        const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
+        console.error('[Nuitee Hotel Prebook]', error.response?.status || '', detail || error.message);
+        return res.status(502).json({ success: false, message: detail || 'Harga atau ketersediaan kamar berubah. Silakan pilih kamar lagi.' });
+    }
+});
+
+app.post('/api/hotels/complete', async (req, res) => {
+    const cfg = getNuiteeConfig();
+    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi.' });
+    const token = String(req.body?.orderToken || '');
+    if (!/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi pesanan tidak valid.' });
+    const orders = readHotelOrders();
+    const index = orders.findIndex(item => item.token === token);
+    if (index < 0) return res.status(404).json({ success: false, message: 'Pesanan hotel tidak ditemukan.' });
+    const order = orders[index];
+    if (order.status === 'CONFIRMED' && order.booking) return res.json({ success: true, order: hotelOrderPublicView(order) });
+    if (order.environment !== cfg.environment) return res.status(409).json({ success: false, message: 'Environment pembayaran berbeda dengan sesi pesanan. Hubungi admin.' });
+    if (order.status !== 'PAYMENT_PENDING') return res.status(409).json({ success: false, message: 'Pesanan sedang diverifikasi. Jangan ulangi pembayaran atau booking.', order: hotelOrderPublicView(order) });
+    order.status = 'BOOKING_REQUESTED'; order.publicError = null; saveHotelOrders(orders);
+    try {
+        const response = await axios.post(NUITEE_BOOK_BASE + '/rates/book', {
+            prebookId: order.prebookId, holder: order.holder, guests: order.guests,
+            payment: { method: 'TRANSACTION_ID', transactionId: order.transactionId }
+        }, nuiteeRequestConfig(cfg.apiKey, 70000));
+        const data = response.data?.data || response.data || {};
+        order.booking = data;
+        order.status = String(data.status || 'CONFIRMED').toUpperCase();
+        if (!['CONFIRMED', 'PENDING', 'PENDING_CONFIRMATION'].includes(order.status)) order.status = 'CONFIRMED';
+        order.completedAt = new Date().toISOString();
+        orders[index] = order; saveHotelOrders(orders);
+        return res.json({ success: true, order: hotelOrderPublicView(order) });
+    } catch (error) {
+        const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
+        order.status = 'BOOKING_CHECK_REQUIRED';
+        order.publicError = 'Pembayaran telah diarahkan untuk diproses, tetapi konfirmasi reservasi belum diterima. Simpan referensi pesanan dan hubungi bantuan TwidyShop.';
+        order.bookingError = String(detail || error.message).slice(0, 500);
+        orders[index] = order; saveHotelOrders(orders);
+        console.error('[Nuitee Hotel Book]', error.response?.status || '', detail || error.message);
+        return res.status(202).json({ success: false, message: order.publicError, order: hotelOrderPublicView(order) });
+    }
+});
+
+app.get('/api/hotels/order/:token', async (req, res) => {
+    const cfg = getNuiteeConfig();
+    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi.' });
+    const token = String(req.params.token || '');
+    if (!/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi pesanan tidak valid.' });
+    const orders = readHotelOrders();
+    const index = orders.findIndex(item => item.token === token);
+    if (index < 0) return res.status(404).json({ success: false, message: 'Pesanan hotel tidak ditemukan.' });
+    const order = orders[index];
+    if (order.booking?.bookingId && !['CANCELLED'].includes(order.status)) {
+        try {
+            const latest = await axios.get(NUITEE_BOOK_BASE + '/bookings/' + encodeURIComponent(order.booking.bookingId), nuiteeRequestConfig(cfg.apiKey, 15000));
+            if (latest.data?.data) {
+                order.booking = latest.data.data;
+                order.status = String(latest.data.data.status || order.status).toUpperCase();
+                orders[index] = order; saveHotelOrders(orders);
+            }
+        } catch (error) { console.warn('[Nuitee Hotel Booking Refresh]', error.response?.status || '', error.message); }
+    }
+    return res.json({ success: true, order: hotelOrderPublicView(order) });
 });
 
 // ROUTING SPA
