@@ -64,6 +64,9 @@ function getNuiteeConfig() {
     const apiKey = String(process.env.NUITEE_API_KEY || '').trim();
     const environment = String(process.env.NUITEE_ENV || 'sandbox').trim().toLowerCase();
     if (!apiKey || !['sandbox', 'production'].includes(environment)) return null;
+    // Hindari salah memasangkan API key sandbox dan production.
+    if (environment === 'sandbox' && !apiKey.startsWith('sand_')) return null;
+    if (environment === 'production' && !apiKey.startsWith('prod_')) return null;
     return { apiKey, environment, publicKey: environment === 'production' ? 'live' : 'sandbox' };
 }
 function nuiteeRequestConfig(apiKey, timeout = 20000) {
