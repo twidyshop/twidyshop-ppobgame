@@ -236,60 +236,78 @@ app.get('/api/config', (req, res) => {
 });
 
 // --- FUNGSI HELPER: KIRIM EMAIL VIA RESEND ---
-async function sendEmailReceipt(trx, targetEmail) {
+const receiptEmailInFlight = new Set();
+function receiptEscape(value) {
+    return String(value ?? '-').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+async function sendFinalTransactionEmail(trx) {
     const resendKey = process.env.RESEND_API_KEY;
-    if (!resendKey) return;
-
-    let itemsHtml = '';
-    if (trx.cart_items && Array.isArray(trx.cart_items)) {
-        itemsHtml = trx.cart_items.map(item => `
-            <div style="margin-bottom: 15px; padding: 15px; border: 1px solid #e5e7eb; border-radius: 8px; background-color: #ffffff;">
-                <h4 style="margin: 0 0 10px 0; color: #1f2937; font-size: 16px;">${item.name}</h4>
-                <a href="${item.downloadUrl}" style="background-color: #3b82f6; color: #ffffff; padding: 10px 15px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 14px;">Unduh Produk</a>
-            </div>
-        `).join('');
-    } else {
-        itemsHtml = `
-            <div style="margin-bottom: 15px; padding: 15px; border: 1px solid #e5e7eb; border-radius: 8px; background-color: #ffffff;">
-                <h4 style="margin: 0 0 10px 0; color: #1f2937; font-size: 16px;">${trx.product_name}</h4>
-                <a href="${trx.download_url}" style="background-color: #3b82f6; color: #ffffff; padding: 10px 15px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 14px;">Unduh Produk</a>
-            </div>
-        `;
-    }
-
-    const emailHtml = `
-        <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; color: #374151; background-color: #f9fafb; padding: 20px; border-radius: 12px; border: 1px solid #e5e7eb;">
-            <div style="text-align: center; margin-bottom: 20px;">
-                <h1 style="color: #2563eb; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 1px;">TWIDY SHOP</h1>
-                <p style="margin: 5px 0 0 0; font-size: 12px; color: #6b7280;">twidyshop.my.id</p>
-            </div>
-            <div style="background-color: #ffffff; padding: 20px; border-radius: 8px; border: 1px solid #e5e7eb;">
-                <h2 style="color: #111827; margin-top: 0; font-size: 20px;">Terima Kasih atas Pembelian Anda! 🎉</h2>
-                <p style="line-height: 1.6;">Pembayaran untuk pesanan digital Anda telah berhasil dikonfirmasi. Berikut adalah detail pesanan dan tautan akses produk Anda:</p>
-                <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0; font-size: 14px;">
-                    <p style="margin: 5px 0;"><strong>Order ID:</strong> <span style="font-family: monospace;">${trx.order_id}</span></p>
-                    <p style="margin: 5px 0;"><strong>Total Bayar:</strong> Rp ${trx.amount.toLocaleString('id-ID')}</p>
-                    <p style="margin: 5px 0;"><strong>Tanggal:</strong> ${new Date().toLocaleString('id-ID')}</p>
-                </div>
-                <h3 style="color: #111827; margin-bottom: 15px; font-size: 16px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;">Daftar Produk & Link Unduh:</h3>
-                ${itemsHtml}
-            </div>
-            <p style="margin-top: 20px; font-size: 12px; color: #9ca3af; text-align: center; line-height: 1.5;">
-                Harap simpan email ini sebagai bukti pembelian yang sah.<br>
-                &copy; ${new Date().getFullYear()} Twidy Shop. All rights reserved.
-            </p>
-        </div>
-    `;
-
+    const email = String(trx?.customer_email || (trx?.is_digital ? trx?.target_id : '') || '').trim().toLowerCase();
+    if (!resendKey || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
+    if (!['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) return false;
+    if (trx.receipt_email_sent_at || receiptEmailInFlight.has(String(trx.order_id))) return false;
+    const orderId = String(trx.order_id || '');
+    if (!orderId) return false;
+    receiptEmailInFlight.add(orderId);
     try {
+        const isSuccess = String(trx.status).toUpperCase() === 'SUKSES';
+        const statusLabel = isSuccess ? 'BERHASIL' : 'GAGAL';
+        const productName = receiptEscape(trx.product_name || 'Transaksi TwidyShop');
+        const target = receiptEscape(trx.target_id || '-');
+        const amount = Number(trx.amount || 0).toLocaleString('id-ID');
+        const date = new Date(trx.created_at || Date.now()).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+        const items = Array.isArray(trx.cart_items) ? trx.cart_items : [];
+        const itemHtml = items.length ? '<ul style="padding-left:20px;">' + items.map(item => {
+            const name = receiptEscape(item.name || 'Produk Digital');
+            const url = String(item.downloadUrl || '');
+            const safeUrl = /^https:\/\//i.test(url) ? url.replace(/&/g, '&amp;').replace(/"/g, '&quot;') : '';
+            return '<li style="margin:8px 0;">' + name + (isSuccess && safeUrl ? ' — <a href="' + safeUrl + '">Unduh produk</a>' : '') + '</li>';
+        }).join('') + '</ul>' : '<p><strong>Produk:</strong> ' + productName + '</p>';
+        const resultText = isSuccess
+            ? (trx.sn ? receiptEscape(trx.sn).replace(/\n/g, '<br>') : 'Transaksi berhasil diproses.')
+            : (trx.sn ? receiptEscape(trx.sn).replace(/\n/g, '<br>') : 'Transaksi tidak berhasil diproses. Silakan hubungi CS TwidyShop.');
+        const emailHtml = `
+          <div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px;">
+            <div style="text-align:center;padding:8px 0 18px;"><div style="font-size:25px;font-weight:800;letter-spacing:2px;color:#2563eb;">TWIDY SHOP</div><div style="font-size:12px;color:#64748b;">twidyshop.my.id</div></div>
+            <div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px;">
+              <div style="text-align:center;font-size:12px;font-weight:800;letter-spacing:1px;color:${isSuccess ? '#15803d' : '#b91c1c'};">TRANSAKSI ${statusLabel}</div>
+              <h2 style="text-align:center;margin:8px 0 18px;">Bukti Transaksi / Invoice</h2>
+              <p>Terima kasih telah bertransaksi di TwidyShop. Berikut ringkasan pesanan Anda.</p>
+              <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                <tr><td style="padding:7px 0;color:#64748b;">Order ID</td><td style="padding:7px 0;text-align:right;font-family:monospace;">${receiptEscape(orderId)}</td></tr>
+                <tr><td style="padding:7px 0;color:#64748b;">Tanggal</td><td style="padding:7px 0;text-align:right;">${receiptEscape(date)} WIB</td></tr>
+                <tr><td style="padding:7px 0;color:#64748b;">Produk</td><td style="padding:7px 0;text-align:right;">${productName}</td></tr>
+                <tr><td style="padding:7px 0;color:#64748b;">Tujuan</td><td style="padding:7px 0;text-align:right;">${target}</td></tr>
+                <tr><td style="padding:7px 0;color:#64748b;">Total</td><td style="padding:7px 0;text-align:right;font-weight:800;">Rp ${amount}</td></tr>
+                <tr><td style="padding:7px 0;color:#64748b;">Status pembayaran</td><td style="padding:7px 0;text-align:right;">Lunas / terkonfirmasi</td></tr>
+                <tr><td style="padding:7px 0;color:#64748b;">Status pesanan</td><td style="padding:7px 0;text-align:right;font-weight:800;color:${isSuccess ? '#15803d' : '#b91c1c'};">${statusLabel}</td></tr>
+              </table>
+              <div style="margin-top:18px;padding:14px;background:#f8fafc;border-radius:8px;">
+                <strong>Detail produk / hasil transaksi</strong>
+                ${itemHtml}
+                <div style="margin-top:10px;line-height:1.6;word-break:break-word;">${resultText}</div>
+              </div>
+            </div>
+            <p style="font-size:12px;line-height:1.6;color:#64748b;text-align:center;margin-top:18px;">Simpan email ini sebagai bukti transaksi. Jika membutuhkan bantuan, hubungi CS TwidyShop melalui WhatsApp 628970108026 atau email twidy@outlook.jp.</p>
+            <p style="font-size:11px;color:#94a3b8;text-align:center;">© ${new Date().getFullYear()} Twidy Shop</p>
+          </div>`;
         await axios.post('https://api.resend.com/emails', {
-            from: 'Twidy Shop <noreply@twidyshop.my.id>',
-            to: targetEmail,
-            subject: `✅ Akses Produk: Pesanan Anda Berhasil! (${trx.order_id})`,
+            from: 'Twidy Shop <noreply@twidyshop.my.id>', to: email,
+            subject: (isSuccess ? 'Bukti Transaksi Berhasil' : 'Informasi Transaksi Gagal') + ' - ' + orderId,
             html: emailHtml
-        }, { headers: { 'Authorization': `Bearer ${resendKey}`, 'Content-Type': 'application/json' } });
+        }, { headers: { 'Authorization': 'Bearer ' + resendKey, 'Content-Type': 'application/json', 'Idempotency-Key': 'twidyshop-receipt-' + orderId }, timeout: 15000 });
+        const latestDb = readDB();
+        const latestTrx = latestDb.find(item => item.order_id === orderId);
+        if (latestTrx && !latestTrx.receipt_email_sent_at) {
+            latestTrx.receipt_email_sent_at = new Date().toISOString();
+            saveDB(latestDb);
+        }
+        return true;
     } catch (error) {
-        console.error(`[Resend Error] Gagal kirim email:`, error.message);
+        console.error('[Resend Receipt] Gagal mengirim email invoice:', orderId, error.response?.data || error.message);
+        return false;
+    } finally {
+        receiptEmailInFlight.delete(orderId);
     }
 }
 
@@ -1111,6 +1129,7 @@ app.get('/api/transactions', async (req, res) => {
                 }
             }));
             if (needsSave) saveDB(db);
+            for (const trx of pendingTrx) if (['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) await sendFinalTransactionEmail(trx);
         }
         if (adminRequest) return res.status(200).json(db.reverse());
 
@@ -1138,6 +1157,8 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
     const body = req.body || {};
     const { targetId, serverId, isDigital, isPasca, cartItems, quoteToken } = body;
     if (typeof targetId !== 'string' || !targetId.trim() || targetId.length > 100) return res.status(400).json({ message: 'Nomor tujuan atau email tidak valid.' });
+    const customerEmail = String(body.email || (isDigital ? targetId : '') || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail) || customerEmail.length > 160) return res.status(400).json({ message: 'Email wajib diisi dengan format yang valid untuk bukti transaksi.' });
     if (String(process.env.CHECKOUT_ENABLED || '').toLowerCase() !== 'true') return res.status(503).json({ message: 'Checkout sementara dinonaktifkan demi keamanan. Hubungi admin.' });
     if (!process.env.MIDTRANS_SERVER_KEY || !process.env.MIDTRANS_CLIENT_KEY) return res.status(503).json({ message: 'Pembayaran sedang dinonaktifkan: konfigurasi Midtrans belum lengkap.' });
     const orderId = `TW-${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
@@ -1227,7 +1248,7 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
     const parameter = {
       transaction_details: { order_id: orderId, gross_amount: amount },
       item_details: itemDetails,
-      customer_details: { first_name: 'Pelanggan', last_name: 'TwidyShop', email: isDigital ? targetId.trim() : 'customer@twidyshop.my.id' }
+      customer_details: { first_name: 'Pelanggan', last_name: 'TwidyShop', email: customerEmail }
     };
 
     let paymentResponse;
@@ -1275,7 +1296,7 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
     if (typeof plnQuoteTokenToConsume === 'string') plnQuotes.delete(plnQuoteTokenToConsume);
     const db = readDB();
     db.push({
-      order_id: orderId, target_id: fullTarget, product_code: finalProductCode, product_name: originalProductName,
+      order_id: orderId, target_id: fullTarget, customer_email: customerEmail, product_code: finalProductCode, product_name: originalProductName,
       amount, cost_price: finalCostPrice !== null && finalCostPrice !== undefined && Number.isSafeInteger(Number(finalCostPrice)) && Number(finalCostPrice) >= 0 ? Number(finalCostPrice) : null, status: 'UNPAID', supplier: finalSupplier,
       sn: isDigital ? 'Menunggu Pembayaran (tautan hanya tersedia setelah lunas).' : '-',
       is_digital: isDigital === true, is_pasca: isPasca === true, download_url: '', cart_items: finalCartItems,
@@ -1330,7 +1351,7 @@ app.post('/api/webhook', async (req, res) => {
                 trx.sn = `DOWNLOAD LINK: ${trx.download_url}`;
             }
             saveDB(db);
-            sendEmailReceipt(trx, trx.target_id);
+            await sendFinalTransactionEmail(trx);
             return res.status(200).send("OK");
         }
 
@@ -1374,6 +1395,7 @@ app.post('/api/webhook', async (req, res) => {
                 trx.status = 'DIPROSES';
                 trx.sn = 'Status belum terkonfirmasi; sistem akan mengecek ulang ke Haybi.';
                 saveDB(db);
+                if (['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) await sendFinalTransactionEmail(trx);
             }
             return res.status(200).send('OK');
         }
@@ -1413,6 +1435,7 @@ app.post('/api/webhook', async (req, res) => {
             if (resultSn) trx.sn = resultSn;
             else if (isMissingSupplierSn(trx.sn)) trx.sn = 'Diproses (Menunggu Pembaruan)';
             saveDB(db);
+            if (['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) await sendFinalTransactionEmail(trx);
         } catch (err) {
             console.error('[Digiflazz] Eksekusi transaksi gagal dihubungi:', err.message);
             // Jangan tandai gagal: supplier mungkin sudah menerima transaksi.
@@ -1424,6 +1447,7 @@ app.post('/api/webhook', async (req, res) => {
         trx.payment_status = String(transaction_status).toLowerCase();
         trx.status = 'GAGAL';
         saveDB(db);
+        await sendFinalTransactionEmail(trx);
     }
     return res.status(200).send("OK");
   } catch (e) {
@@ -1432,7 +1456,7 @@ app.post('/api/webhook', async (req, res) => {
 });
 
 // Webhook Digiflazz
-app.post('/api/digiflazz-webhook', (req, res) => {
+app.post('/api/digiflazz-webhook', async (req, res) => {
   try {
     const payload = req.body;
     if (!payload || !payload.data || !payload.data.ref_id) return res.status(200).send("OK");
@@ -1453,6 +1477,7 @@ app.post('/api/digiflazz-webhook', (req, res) => {
     if (currentSn) trx.sn = currentSn;
     
     saveDB(db);
+    if (['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) await sendFinalTransactionEmail(trx);
     return res.status(200).send("OK");
   } catch (error) {
     return res.status(500).send("Error");
