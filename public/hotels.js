@@ -70,7 +70,7 @@ async function openHotelDetails(hotelId) {
     if(!currentHotelStay)return;
     document.getElementById('hotelResultsSection').classList.add('hidden');document.getElementById('hotelSearchState').classList.remove('hidden');
     try{
-        const response=await fetch('/api/hotels/detail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hotelId,checkin:currentHotelStay.checkin,checkout:currentHotelStay.checkout,adults:currentHotelStay.adults,rooms:1})});
+        const response=await fetch('/api/hotels/detail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hotelId,checkin:currentHotelStay.checkin,checkout:currentHotelStay.checkout,adults:currentHotelStay.adults,rooms:1,sessionId:currentHotelStay.sessionId})});
         const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Detail hotel gagal dimuat.');
         currentHotelDetails=result.data;selectedHotelRate=null;renderHotelDetails();
         document.getElementById('hotelDetailSection').classList.remove('hidden');document.getElementById('hotelDetailSection').scrollIntoView({behavior:'smooth',block:'start'});
