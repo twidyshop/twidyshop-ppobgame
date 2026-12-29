@@ -160,41 +160,35 @@ function checkoutAbuseKey(ip) {
 function checkoutAbuseGuard(req, res, next) {
     const ip = String(req.ip || req.socket?.remoteAddress || '').trim();
     if (!ip) return res.status(503).json({ message: 'Checkout tidak dapat memverifikasi koneksi. Silakan coba lagi.' });
+
     const key = checkoutAbuseKey(ip);
     const now = Date.now();
-    const windowMs = 30 * 60 * 1000;
-    const blockMs = 60 * 60 * 1000;
-    const records = readCheckoutAbuse();
-    const record = records[key] && typeof records[key] === 'object' ? records[key] : { blockedUntil: 0 };
-    if (Number(record.blockedUntil) > now) {
-        return res.status(429).json({ message: 'Terlalu banyak transaksi yang tidak diselesaikan dari jaringan ini. Checkout dibatasi sementara selama 1 jam.' });
-    }
+    const rateWindowMs = 10 * 60 * 1000;
+    const activeWindowMs = 15 * 60 * 1000;
 
-    // Hitung order Midtrans yang benar-benar berhasil dibuat, bukan request checkout mentah.
-    // UNPAID masih dihitung; order yang sudah dibayar tidak dihitung meski supplier kemudian gagal.
-    const recentUnpaid = readDB().filter(trx => {
+    // Hanya hitung order yang benar-benar berhasil dibuat Midtrans dan masih pending.
+    // Menutup halaman QRIS tidak membatalkan transaksi; slot tetap terpakai sampai dibayar/kedaluwarsa.
+    const pendingOrders = readDB().filter(trx => {
         if (trx.checkout_ip_hash !== key) return false;
+        if (String(trx.status || '').toUpperCase() !== 'UNPAID') return false;
+        const paymentStatus = String(trx.payment_status || 'pending').toLowerCase();
+        if (paymentStatus !== 'pending') return false;
         const createdAt = new Date(trx.created_at || 0).getTime();
-        if (!Number.isFinite(createdAt) || createdAt <= now - windowMs) return false;
-        const paymentStatus = String(trx.payment_status || '').toLowerCase();
-        return String(trx.status || '').toUpperCase() === 'UNPAID' ||
-            ['expire', 'cancel', 'deny'].includes(paymentStatus);
+        return Number.isFinite(createdAt) && createdAt <= now && createdAt > now - activeWindowMs;
+    });
+
+    const recentPending = pendingOrders.filter(trx => {
+        const createdAt = new Date(trx.created_at || 0).getTime();
+        return createdAt > now - rateWindowMs;
     }).length;
 
-    if (recentUnpaid >= 5) {
-        record.blockedUntil = now + blockMs;
-        records[key] = record;
-        saveCheckoutAbuse(records);
-        console.warn('[Checkout Abuse] Checkout dibatasi setelah 5 order belum dibayar/kedaluwarsa dalam 30 menit.');
-        return res.status(429).json({ message: 'Terlalu banyak transaksi yang belum dibayar atau kedaluwarsa. Checkout dari jaringan ini dibatasi selama 1 jam.' });
+    if (recentPending >= 3 || pendingOrders.length >= 3) {
+        console.warn('[Checkout Abuse] Checkout ditolak: batas 3 order pending per 10 menit / 3 order aktif tercapai.');
+        return res.status(429).json({
+            message: 'Kamu masih memiliki beberapa transaksi QRIS yang belum dibayar. Selesaikan pembayaran yang sudah dibuat atau tunggu hingga kedaluwarsa sebelum membuat transaksi baru.'
+        });
     }
 
-    record.blockedUntil = 0;
-    records[key] = record;
-    for (const [storedKey, stored] of Object.entries(records)) {
-        if (Number(stored?.blockedUntil) <= now) delete records[storedKey];
-    }
-    saveCheckoutAbuse(records);
     next();
 }
 
