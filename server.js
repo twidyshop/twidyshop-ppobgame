@@ -859,6 +859,170 @@ app.post('/api/inquiry-pln/status', async (req, res) => {
 });
 
 // --- FITUR AUTO-POLLING CEK STATUS REALTIME (Digiflazz dan Haybi) ---
+// --- PEMULIHAN RIWAYAT TRANSAKSI DENGAN OTP EMAIL ---
+const transactionOtpFile = path.join(__dirname, 'transaction_otp.json');
+function readTransactionOtpStore() {
+    try {
+        if (!fs.existsSync(transactionOtpFile)) return { challenges: {}, rates: {} };
+        const data = JSON.parse(fs.readFileSync(transactionOtpFile, 'utf8'));
+        return { challenges: data.challenges || {}, rates: data.rates || {} };
+    } catch (_) {
+        return { challenges: {}, rates: {} };
+    }
+}
+function saveTransactionOtpStore(store) {
+    const temp = transactionOtpFile + '.tmp';
+    fs.writeFileSync(temp, JSON.stringify(store, null, 2), { mode: 0o600 });
+    fs.renameSync(temp, transactionOtpFile);
+}
+function transactionOtpSecret() {
+    return process.env.OTP_SECRET || process.env.RESEND_API_KEY || '';
+}
+function transactionOtpHash(value) {
+    return crypto.createHmac('sha256', transactionOtpSecret()).update(String(value)).digest('hex');
+}
+function cleanTransactionOtpStore(store, now) {
+    for (const [key, value] of Object.entries(store.challenges)) {
+        if (!value || Number(value.expires_at || 0) < now - 3600000) delete store.challenges[key];
+    }
+    for (const [key, value] of Object.entries(store.rates)) {
+        if (!value || Number(value.updated_at || 0) < now - 86400000) delete store.rates[key];
+    }
+}
+function publicOtpTransactions(matches) {
+    return matches.map(t => ({
+        order_id: t.order_id,
+        target_id: t.target_id,
+        product_name: t.product_name,
+        amount: t.amount,
+        status: t.status,
+        sn: t.status === 'SUKSES'
+            ? (t.sn || (t.is_digital ? 'Produk berhasil diproses. Periksa email konfirmasi pembelian.' : '-'))
+            : (t.status === 'UNPAID' ? 'Menunggu pembayaran. Selesaikan pembayaran untuk menerima produk.' : '-'),
+        created_at: t.created_at,
+        identifier_lookup: true
+    }));
+}
+app.post('/api/transactions/otp/request', async (req, res) => {
+    try {
+        const email = String(req.body?.email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) {
+            return res.status(200).json({ success: true, message: 'Jika email cocok dengan transaksi, kode verifikasi akan dikirim. Periksa kotak masuk dan folder spam.' });
+        }
+        const secret = transactionOtpSecret();
+        const resendKey = process.env.RESEND_API_KEY;
+        if (!secret || !resendKey) return res.status(503).json({ message: 'Layanan verifikasi email sementara tidak tersedia. Silakan hubungi CS.' });
+
+        const now = Date.now();
+        const store = readTransactionOtpStore();
+        cleanTransactionOtpStore(store, now);
+        const emailKey = transactionOtpHash('email:' + email);
+        const ipKey = transactionOtpHash('ip:' + String(req.ip || req.socket?.remoteAddress || 'unknown'));
+        const emailRateKey = 'email:' + emailKey;
+        const ipRateKey = 'ip:' + ipKey;
+        const emailRate = store.rates[emailRateKey] || { times: [], updated_at: now };
+        const ipRate = store.rates[ipRateKey] || { times: [], updated_at: now };
+        emailRate.times = (emailRate.times || []).filter(t => now - Number(t) < 900000);
+        ipRate.times = (ipRate.times || []).filter(t => now - Number(t) < 900000);
+        const previousChallenge = store.challenges[emailKey];
+        if (emailRate.times.length >= 3 || ipRate.times.length >= 10 ||
+            (previousChallenge && now - Number(previousChallenge.sent_at || 0) < 60000)) {
+            return res.status(429).json({ message: 'Terlalu banyak permintaan kode. Tunggu sebentar sebelum mencoba lagi.' });
+        }
+
+        emailRate.times.push(now);
+        ipRate.times.push(now);
+        emailRate.updated_at = ipRate.updated_at = now;
+        store.rates[emailRateKey] = emailRate;
+        store.rates[ipRateKey] = ipRate;
+
+        const matches = readDB().filter(t =>
+            String(t.target_id || '').trim().toLowerCase() === email &&
+            t.is_digital === true
+        );
+        if (matches.length) {
+            const code = String(crypto.randomInt(100000, 1000000));
+            store.challenges[emailKey] = {
+                code_hash: transactionOtpHash('code:' + email + ':' + code),
+                expires_at: now + 10 * 60 * 1000,
+                sent_at: now,
+                attempts: 0
+            };
+            saveTransactionOtpStore(store);
+            const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#1f2937">
+                <h2 style="color:#111827">Verifikasi Riwayat Transaksi TwidyShop</h2>
+                <p>Gunakan kode berikut untuk membuka riwayat transaksi dengan email ini:</p>
+                <div style="font-size:32px;font-weight:800;letter-spacing:8px;padding:18px;background:#f3f4f6;border-radius:10px;text-align:center">${code}</div>
+                <p>Kode berlaku selama 10 menit dan hanya dapat digunakan sekali.</p>
+                <p style="font-size:12px;color:#6b7280">Jika kamu tidak meminta kode ini, abaikan email ini. Jangan bagikan kode kepada siapa pun.</p>
+                <strong>TWIDY SHOP</strong></div>`;
+            try {
+                await axios.post('https://api.resend.com/emails', {
+                    from: 'Twidy Shop <noreply@twidyshop.my.id>',
+                    to: email,
+                    subject: 'Kode Verifikasi Riwayat Transaksi TwidyShop',
+                    html
+                }, { headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' }, timeout: 15000 });
+            } catch (error) {
+                delete store.challenges[emailKey];
+                saveTransactionOtpStore(store);
+                console.error('[Transaction OTP] Gagal mengirim email:', error.message);
+                return res.status(503).json({ message: 'Email verifikasi belum dapat dikirim. Silakan coba lagi nanti atau hubungi CS.' });
+            }
+        } else {
+            saveTransactionOtpStore(store);
+        }
+        return res.status(200).json({
+            success: true,
+            message: 'Jika email cocok dengan transaksi, kode verifikasi akan dikirim. Periksa kotak masuk dan folder spam.'
+        });
+    } catch (error) {
+        console.error('[Transaction OTP] Request error:', error.message);
+        return res.status(500).json({ message: 'Terjadi kesalahan. Silakan coba lagi.' });
+    }
+});
+
+app.post('/api/transactions/otp/verify', (req, res) => {
+    try {
+        const email = String(req.body?.email || '').trim().toLowerCase();
+        const code = String(req.body?.code || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) {
+            return res.status(400).json({ message: 'Kode verifikasi tidak valid atau sudah kedaluwarsa.' });
+        }
+        if (!transactionOtpSecret()) return res.status(503).json({ message: 'Layanan verifikasi sementara tidak tersedia.' });
+        const now = Date.now();
+        const store = readTransactionOtpStore();
+        cleanTransactionOtpStore(store, now);
+        const emailKey = transactionOtpHash('email:' + email);
+        const challenge = store.challenges[emailKey];
+        if (!challenge || Number(challenge.expires_at || 0) < now || Number(challenge.attempts || 0) >= 5) {
+            delete store.challenges[emailKey];
+            saveTransactionOtpStore(store);
+            return res.status(400).json({ message: 'Kode verifikasi tidak valid atau sudah kedaluwarsa.' });
+        }
+        challenge.attempts = Number(challenge.attempts || 0) + 1;
+        const expected = Buffer.from(String(challenge.code_hash || ''), 'hex');
+        const actual = Buffer.from(transactionOtpHash('code:' + email + ':' + code), 'hex');
+        const valid = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+        if (!valid) {
+            if (challenge.attempts >= 5) delete store.challenges[emailKey];
+            else store.challenges[emailKey] = challenge;
+            saveTransactionOtpStore(store);
+            return res.status(400).json({ message: 'Kode verifikasi tidak valid atau sudah kedaluwarsa.' });
+        }
+        delete store.challenges[emailKey];
+        saveTransactionOtpStore(store);
+        const matches = readDB()
+            .filter(t => String(t.target_id || '').trim().toLowerCase() === email && t.is_digital === true)
+            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+            .slice(0, 20);
+        return res.status(200).json(publicOtpTransactions(matches));
+    } catch (error) {
+        console.error('[Transaction OTP] Verify error:', error.message);
+        return res.status(500).json({ message: 'Terjadi kesalahan. Silakan coba lagi.' });
+    }
+});
+
 app.get('/api/transactions', async (req, res) => {
     try {
         let db = readDB();
@@ -950,31 +1114,11 @@ app.get('/api/transactions', async (req, res) => {
         }
         if (adminRequest) return res.status(200).json(db.reverse());
 
-        // Public exact-match lookup by destination/customer ID or stored email.
-        // Do not expose SN/download URLs when looking up by an identifier.
+        // Pencarian berdasarkan email/nomor tujuan tanpa OTP dinonaktifkan.
+        // Email pemulihan harus melalui endpoint OTP; nomor HP diarahkan ke CS.
         const identifier = String(req.query.identifier || '').trim();
         if (identifier) {
-            if (identifier.length < 5 || identifier.length > 100) {
-                return res.status(400).json({ message: 'Masukkan nomor/email yang valid.' });
-            }
-            const normalized = identifier.toLowerCase();
-            const matches = db
-                .filter(t => String(t.target_id || '').trim().toLowerCase() === normalized)
-                .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-                .slice(0, 20)
-                .map(t => ({
-                    order_id: t.order_id,
-                    target_id: t.target_id,
-                    product_name: t.product_name,
-                    amount: t.amount,
-                    status: t.status,
-                    sn: t.is_digital ? 'Untuk keamanan, gunakan Order ID untuk detail produk digital.' : '-',
-                    created_at: t.created_at,
-                    identifier_lookup: true
-                }));
-            return matches.length
-                ? res.status(200).json(matches)
-                : res.status(404).json({ message: 'Transaksi tidak ditemukan untuk nomor/email tersebut.' });
+            return res.status(403).json({ message: 'Untuk keamanan, verifikasi email diperlukan. Jika menggunakan nomor HP, silakan hubungi CS.' });
         }
 
         if (requestedOrderId) {
