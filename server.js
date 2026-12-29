@@ -1074,7 +1074,7 @@ app.post('/api/transactions/otp/request', async (req, res) => {
         const hotelMatches = readHotelOrders().filter(order =>
             String(order.holder?.email || '').trim().toLowerCase() === email
         ).map(order => ({
-            order_id: 'HOTEL-' + String(order.token || '').slice(0, 16).toUpperCase(),
+            order_id: 'HT-' + String(order.token || '').toLowerCase(),
             customer_email: email,
             target_id: order.hotel?.name || 'Hotel',
             product_name: 'Hotel - ' + String(order.hotel?.name || 'Reservasi Hotel'),
@@ -1167,7 +1167,7 @@ app.post('/api/transactions/otp/verify', (req, res) => {
         const hotelMatches = readHotelOrders()
             .filter(order => String(order.holder?.email || '').trim().toLowerCase() === email)
             .map(order => ({
-                order_id: 'HOTEL-' + String(order.token || '').slice(0, 16).toUpperCase(),
+                order_id: 'HT-' + String(order.token || '').toLowerCase(),
                 customer_email: email,
                 target_id: order.hotel?.name || 'Hotel',
                 product_name: 'Hotel - ' + String(order.hotel?.name || 'Reservasi Hotel'),
@@ -1294,6 +1294,26 @@ app.get('/api/transactions', async (req, res) => {
             return res.status(403).json({ message: 'Untuk keamanan, verifikasi email diperlukan. Jika menggunakan nomor HP, silakan hubungi CS.' });
         }
 
+        if (requestedOrderId && /^HT-[a-f0-9]{48}$/i.test(requestedOrderId)) {
+            const hotelToken = requestedOrderId.slice(3).toLowerCase();
+            const hotelOrder = readHotelOrders().find(item => item.token === hotelToken);
+            if (!hotelOrder) return res.status(404).json({ message: 'Transaksi hotel tidak ditemukan.' });
+            if (hotelOrder.status === 'CONFIRMED') await sendHotelInvoiceEmail(hotelOrder);
+            return res.status(200).json([{
+                order_id: requestedOrderId,
+                customer_email: hotelOrder.holder?.email || '',
+                target_id: hotelOrder.hotel?.name || 'Hotel',
+                product_name: 'Hotel - ' + String(hotelOrder.hotel?.name || 'Reservasi Hotel'),
+                amount: Number(hotelOrder.amount || 0),
+                status: hotelOrder.status === 'CONFIRMED' ? 'SUKSES' : ['CANCELLED','FAILED','REJECTED'].includes(String(hotelOrder.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
+                payment_status: hotelOrder.paymentStatus || 'PENDING',
+                sn: hotelOrder.status === 'CONFIRMED'
+                    ? 'Booking ID: ' + String(hotelOrder.booking?.bookingId || '-') + '\\nKode konfirmasi: ' + String(hotelOrder.booking?.hotelConfirmationCode || '-') + '\\nCheck-in: ' + String(hotelOrder.stay?.checkin || '-') + '\\nCheck-out: ' + String(hotelOrder.stay?.checkout || '-')
+                    : 'Status reservasi: ' + String(hotelOrder.status || 'DIPROSES'),
+                created_at: hotelOrder.createdAt,
+                hotel_order: true
+            }]);
+        }
         if (requestedOrderId) {
             const receiptCandidate = db.find(t => t.order_id === requestedOrderId && ['SUKSES', 'GAGAL'].includes(String(t.status || '').toUpperCase()) && !t.receipt_email_sent_at);
             if (receiptCandidate) await sendFinalTransactionEmail(receiptCandidate);
@@ -1842,7 +1862,10 @@ app.post('/api/hotels/complete', async (req, res) => {
     const index = orders.findIndex(item => item.token === token);
     if (index < 0) return res.status(404).json({ success: false, message: 'Pesanan hotel tidak ditemukan.' });
     const order = orders[index];
-    if (order.status === 'CONFIRMED' && order.booking) return res.json({ success: true, order: hotelOrderPublicView(order) });
+    if (order.status === 'CONFIRMED' && order.booking) {
+        await sendHotelInvoiceEmail(order);
+        return res.json({ success: true, order: hotelOrderPublicView(order) });
+    }
     if (order.environment !== cfg.environment) return res.status(409).json({ success: false, message: 'Environment pembayaran berbeda dengan sesi pesanan. Hubungi admin.' });
     if (order.status !== 'PAYMENT_PENDING') return res.status(409).json({ success: false, message: 'Pesanan sedang diverifikasi. Jangan ulangi pembayaran atau booking.', order: hotelOrderPublicView(order) });
     order.status = 'BOOKING_REQUESTED'; order.publicError = null; saveHotelOrders(orders);
@@ -1863,6 +1886,8 @@ app.post('/api/hotels/complete', async (req, res) => {
         return res.json({ success: true, order: hotelOrderPublicView(order) });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
+        order.paymentStatus = 'PAID';
+        order.paymentConfirmedAt = order.paymentConfirmedAt || new Date().toISOString();
         order.status = 'BOOKING_CHECK_REQUIRED';
         order.publicError = 'Pembayaran telah diarahkan untuk diproses, tetapi konfirmasi reservasi belum diterima. Simpan referensi pesanan dan hubungi bantuan TwidyShop.';
         order.bookingError = String(detail || error.message).slice(0, 500);
