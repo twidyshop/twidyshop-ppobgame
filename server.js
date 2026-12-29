@@ -77,6 +77,7 @@ function hotelOrderPublicView(order) {
         token: order.token, status: order.status, hotel: order.hotel, stay: order.stay,
         room: order.room, amount: order.amount, currency: order.currency,
         holder: order.holder ? { firstName: order.holder.firstName, lastName: order.holder.lastName, email: order.holder.email } : null,
+        guests: Array.isArray(order.guests) ? order.guests.map(g => ({ firstName: g.firstName, lastName: g.lastName, occupancyNumber: g.occupancyNumber })) : [],
         booking: order.booking ? {
             bookingId: order.booking.bookingId, hotelConfirmationCode: order.booking.hotelConfirmationCode,
             status: order.booking.status, start: order.booking.start, end: order.booking.end,
