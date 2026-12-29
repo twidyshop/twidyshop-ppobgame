@@ -289,6 +289,11 @@
                                                 <!-- Container untuk dropdown/input server ID -->
                                             </div>
                                         </div>
+                                        <div class="mt-4">
+                                            <label for="checkoutEmail" class="block text-[10px] md:text-xs text-textMuted mb-1">Email untuk invoice & status transaksi <span class="text-red-400">*</span></label>
+                                            <input type="email" id="checkoutEmail" required maxlength="160" autocomplete="email" placeholder="nama@email.com" class="w-full bg-bgInput p-3 rounded-lg border border-borderDim text-xs md:text-sm focus:border-blue-500 outline-none text-white" />
+                                            <p class="mt-1 text-[10px] text-textMuted">Satu email berisi bukti transaksi dan hasil pesanan. Tidak perlu membuat akun.</p>
+                                        </div>
                                         
                                         <div id="bebasNominalContainer" class="hidden mt-4 bg-blue-900/20 border border-blue-500/30 p-4 rounded-xl">
                                             <label class="block text-xs font-bold text-blue-300 mb-2">Masukkan Nominal Bebas (Maks Rp 100.000)</label>
@@ -1663,9 +1668,9 @@
         async function checkoutMultiDigital() {
             if(digitalCart.length === 0) return alert('Keranjang kosong!');
             
-            const email = document.getElementById('cartEmail').value.trim();
-            if(!email) {
-                alert('Masukkan email penerima akses terlebih dahulu!');
+            const email = document.getElementById('cartEmail').value.trim().toLowerCase();
+            if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) {
+                alert('Masukkan email penerima akses dengan format yang valid!');
                 document.getElementById('cartEmail').focus();
                 return;
             }
@@ -1682,6 +1687,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         targetId: email,
+                        email,
                         isDigital: true,
                         cartItems: digitalCart
                     })
@@ -2788,6 +2794,12 @@
             const targetInput = document.getElementById('targetId');
             let targetId = targetInput.value.trim();
             const serverId = document.getElementById('serverId').value.trim();
+            const checkoutEmail = document.getElementById('checkoutEmail').value.trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkoutEmail) || checkoutEmail.length > 160) {
+                alert('Masukkan alamat email yang valid untuk menerima invoice dan hasil transaksi.');
+                document.getElementById('checkoutEmail').focus();
+                return;
+            }
 
             // Normalisasi hanya untuk layanan berbasis nomor HP; User ID, PLN, dan pelanggan tagihan tetap apa adanya.
             if (currentCategory === 'pulsa' || currentCategory === 'emoney') {
@@ -2838,6 +2850,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         targetId,
+                        email: checkoutEmail,
                         serverId,
                         price: selectedProduct.price,
                         productName: `${activeItem.name} - ${selectedProduct.product_name}`,
