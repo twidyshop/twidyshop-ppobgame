@@ -204,6 +204,7 @@
                         <button onclick="switchCategory('emoney')" id="btnCatEmoney" class="cat-pill snap-start shrink-0"><i class="fas fa-wallet text-green-400"></i> E-Money</button>
                         <button onclick="switchCategory('pln')" id="btnCatPln" class="cat-pill snap-start shrink-0"><i class="fas fa-bolt text-yellow-400"></i> Token PLN & Stream</button>
                         <button onclick="switchCategory('tagihan')" id="btnCatTagihan" class="cat-pill snap-start shrink-0"><i class="fas fa-file-invoice-dollar text-purple-400"></i> Tagihan</button>
+                        <button onclick="switchCategory('hotel')" id="btnCatHotel" class="cat-pill snap-start shrink-0"><i class="fas fa-hotel text-amber-300"></i> Hotel</button>
                         <button onclick="switchCategory('ebook')" id="btnCatEbook" class="cat-pill snap-start shrink-0"><i class="fas fa-book text-pink-400"></i> Ebook</button>
                         <button onclick="switchCategory('ecourse')" id="btnCatEcourse" class="cat-pill snap-start shrink-0"><i class="fas fa-graduation-cap text-blue-500"></i> Ecourse</button>
                         <button onclick="switchCategory('template')" id="btnCatTemplate" class="cat-pill snap-start shrink-0"><i class="fas fa-file-code text-orange-400"></i> Template</button>
@@ -357,14 +358,31 @@
             <!-- DIGITAL PRODUCTS LAYOUT (Ecourse, dll) - Tlibrary Style -->
             <div id="digitalLayout" class="hidden space-y-6 pt-2">
                 <div class="flex justify-between items-center bg-bgInput p-4 rounded-xl border border-borderDim">
-                    <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2">
-                        <i class="fas fa-fire text-orange-500"></i> 
-                        Produk Digital <span id="digitalCategoryTitle" class="uppercase text-blue-400">ECOURSE</span>
-                    </h2>
+                    <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2"><i class="fas fa-fire text-orange-500"></i> Produk Digital <span id="digitalCategoryTitle" class="uppercase text-blue-400">ECOURSE</span></h2>
                 </div>
                 <p class="text-xs text-textMuted -mt-4 ml-2">Eksplorasi koleksi produk digital terbaik kami.</p>
                 <div id="digitalCardsContainer" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5"></div>
             </div>
+            <section id="hotelLayout" class="hidden space-y-5 pt-2">
+                <div class="relative overflow-hidden rounded-2xl border border-slate-700 bg-gradient-to-br from-[#172b4d] via-[#14233d] to-[#101827] p-5 md:p-8 shadow-xl">
+                    <div class="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl"></div>
+                    <div class="relative max-w-3xl"><div class="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-300/20 bg-amber-300/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-amber-200"><i class="fas fa-sparkles"></i> Hotel booking</div><h2 class="text-2xl md:text-4xl font-black tracking-tight text-white">Temukan hotel untuk perjalananmu</h2><p class="mt-2 max-w-xl text-xs md:text-sm leading-relaxed text-slate-300">Bandingkan pilihan hotel, cek harga dan ketersediaan kamar langsung dari mitra perjalanan kami.</p></div>
+                    <form id="hotelSearchForm" class="relative mt-6 grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-[#0b1424]/90 p-3 md:grid-cols-12 md:p-4" onsubmit="event.preventDefault(); searchHotels();">
+                        <label class="md:col-span-4"><span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400"><i class="fas fa-location-dot mr-1 text-amber-300"></i> Tujuan</span><input id="hotelCity" required maxlength="100" value="Jakarta" placeholder="Kota atau destinasi" class="w-full rounded-xl border border-slate-600 bg-[#111e32] px-3 py-3 text-sm text-white outline-none focus:border-amber-300"></label>
+                        <label class="md:col-span-2"><span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Negara</span><select id="hotelCountry" class="w-full rounded-xl border border-slate-600 bg-[#111e32] px-3 py-3 text-sm text-white outline-none focus:border-amber-300"><option value="ID">Indonesia</option><option value="SG">Singapura</option><option value="MY">Malaysia</option><option value="TH">Thailand</option><option value="JP">Jepang</option><option value="KR">Korea Selatan</option><option value="AU">Australia</option><option value="US">Amerika Serikat</option><option value="GB">Inggris</option><option value="AE">Uni Emirat Arab</option></select></label>
+                        <label class="md:col-span-2"><span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-in</span><input id="hotelCheckin" type="date" required class="w-full rounded-xl border border-slate-600 bg-[#111e32] px-2 py-3 text-xs text-white outline-none focus:border-amber-300"></label>
+                        <label class="md:col-span-2"><span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Check-out</span><input id="hotelCheckout" type="date" required class="w-full rounded-xl border border-slate-600 bg-[#111e32] px-2 py-3 text-xs text-white outline-none focus:border-amber-300"></label>
+                        <label class="md:col-span-2"><span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Tamu</span><select id="hotelAdults" class="w-full rounded-xl border border-slate-600 bg-[#111e32] px-3 py-3 text-sm text-white outline-none focus:border-amber-300"><option value="1">1 tamu</option><option value="2" selected>2 tamu</option><option value="3">3 tamu</option><option value="4">4 tamu</option><option value="5">5 tamu</option><option value="6">6 tamu</option></select></label>
+                        <div class="md:col-span-12 flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between"><p class="text-[10px] text-slate-400"><i class="fas fa-shield-halved mr-1 text-emerald-300"></i> Harga dan ketersediaan diperiksa langsung sebelum pembayaran.</p><button id="hotelSearchButton" type="submit" class="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-300 px-6 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-amber-200 disabled:opacity-60"><i class="fas fa-search"></i> Cari Hotel</button></div>
+                    </form>
+                </div>
+                <div id="hotelSearchState" class="hidden rounded-xl border border-borderDim bg-bgCard p-8 text-center"><i class="fas fa-circle-notch fa-spin text-2xl text-amber-300"></i><p class="mt-3 text-sm font-semibold text-white">Mencari hotel dan harga terbaik...</p><p class="mt-1 text-xs text-textMuted">Memeriksa ketersediaan kamar secara langsung.</p></div>
+                <div id="hotelResultsSection" class="hidden space-y-4"><div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p class="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300">Pilihan akomodasi</p><h3 id="hotelResultsTitle" class="mt-1 text-xl font-extrabold text-white">Hotel tersedia</h3><p id="hotelResultsMeta" class="mt-1 text-xs text-textMuted"></p></div><div class="flex gap-2"><select id="hotelStarFilter" onchange="renderHotelResults()" class="rounded-lg border border-borderDim bg-bgCard px-3 py-2 text-xs text-white"><option value="0">Semua bintang</option><option value="5">5 bintang</option><option value="4">4+ bintang</option><option value="3">3+ bintang</option></select><select id="hotelSort" onchange="renderHotelResults()" class="rounded-lg border border-borderDim bg-bgCard px-3 py-2 text-xs text-white"><option value="price">Harga terendah</option><option value="rating">Rating tertinggi</option><option value="stars">Bintang tertinggi</option></select></div></div><div id="hotelResultsGrid" class="grid grid-cols-1 gap-4 md:grid-cols-2"></div></div>
+                <div id="hotelDetailSection" class="hidden space-y-4"><button type="button" onclick="backToHotelResults()" class="inline-flex items-center gap-2 rounded-lg border border-borderDim bg-bgCard px-4 py-2 text-xs font-bold text-slate-300 hover:text-white"><i class="fas fa-arrow-left"></i> Kembali ke hasil pencarian</button><div id="hotelDetailContent"></div></div>
+                <div id="hotelOrderSection" class="hidden"></div>
+                <div id="hotelEmptyState" class="rounded-2xl border border-dashed border-slate-700 bg-bgCard/60 px-5 py-10 text-center"><div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-300/10 text-3xl text-amber-300"><i class="fas fa-hotel"></i></div><h3 class="mt-4 text-lg font-extrabold text-white">Liburan dimulai dari sini</h3><p class="mx-auto mt-2 max-w-md text-xs leading-relaxed text-textMuted">Masukkan kota tujuan dan tanggal menginap untuk melihat hotel yang tersedia beserta pilihan kamar dan harga aktual.</p></div>
+            </section>
+            <div id="hotelPaymentModal" class="hidden fixed inset-0 z-[160] flex items-center justify-center overflow-y-auto bg-black/80 px-3 py-6 backdrop-blur-sm"><div class="my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-600 bg-[#101827] shadow-2xl"><div class="flex items-center justify-between border-b border-slate-700 px-5 py-4"><div><p class="text-[10px] font-bold uppercase tracking-widest text-amber-300">Pembayaran aman</p><h3 class="mt-1 text-lg font-extrabold text-white">Selesaikan pembayaran hotel</h3></div><button type="button" onclick="closeHotelPayment()" class="flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-slate-300" aria-label="Tutup"><i class="fas fa-times"></i></button></div><div class="p-5"><div id="hotelPaymentSummary" class="mb-4 rounded-xl border border-slate-700 bg-[#0b1424] p-4 text-sm text-slate-200"></div><div id="hotelPaymentElement" class="min-h-[180px] rounded-xl bg-white p-3 text-slate-900"></div><p class="mt-4 text-center text-[10px] leading-relaxed text-slate-400"><i class="fas fa-lock mr-1 text-emerald-300"></i> Pembayaran diproses melalui Payment SDK resmi Nuitee.</p></div></div></div>
         </div>
 
         <!-- VIEW RIWAYAT -->
@@ -1221,7 +1239,7 @@
                 updateBottomNavActiveState('home');
 
                 currentCategory = null;
-                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
+                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'hotel', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
                     const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                     if (btn) btn.classList.remove('active');
                 });
@@ -1356,11 +1374,23 @@
             if (popularSection) popularSection.classList.add('hidden');
 
             // Tidak ada kategori aktif saat landing; status aktif hanya setelah chip diklik.
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'hotel', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
                 const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                 if (btn) btn.classList.toggle('active', c === cat);
             });
 
+            const hotelLayout = document.getElementById('hotelLayout');
+            if (hotelLayout) hotelLayout.classList.toggle('hidden', cat !== 'hotel');
+            if (cat === 'hotel') {
+                document.getElementById('ppobLayout').classList.add('hidden');
+                document.getElementById('digitalLayout').classList.add('hidden');
+                document.getElementById('hotelEmptyState').classList.remove('hidden');
+                document.getElementById('hotelResultsSection').classList.add('hidden');
+                document.getElementById('hotelDetailSection').classList.add('hidden');
+                document.getElementById('hotelOrderSection').classList.add('hidden');
+                if (typeof initializeHotelDates === 'function') initializeHotelDates();
+                return;
+            }
             const isDigital = ['ebook', 'ecourse', 'template', 'aplikasi', 'film'].includes(cat);
             if (isDigital) {
                 document.getElementById('ppobLayout').classList.add('hidden');
