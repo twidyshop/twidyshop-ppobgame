@@ -7,6 +7,8 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
+// TwidyShop berada di belakang Nginx lokal (127.0.0.1); percayai proxy loopback saja.
+app.set('trust proxy', 'loopback');
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.static('public', {
@@ -23,6 +25,7 @@ const dbFile = path.join(__dirname, 'transactions.json');
 const digitalDbFile = path.join(__dirname, 'digital_products.json');
 const popularProductsFile = path.join(__dirname, 'popular_products.json');
 const hotelOrdersFile = path.join(__dirname, 'hotel_orders.json');
+const checkoutAbuseFile = path.join(__dirname, 'checkout_abuse.json');
 
 
 const readDB = () => {
@@ -135,6 +138,66 @@ function requireAdmin(req, res, next) {
     if (!isAdmin(req)) return res.status(401).json({ success: false, message: 'Sesi admin tidak valid. Silakan login ulang.' });
     next();
 }
+
+// --- PERLINDUNGAN PENYALAHGUNAAN CHECKOUT ---
+// IP di-hash agar file penyimpanan tidak berisi alamat IP mentah.
+function readCheckoutAbuse() {
+    try {
+        if (!fs.existsSync(checkoutAbuseFile)) return {};
+        const data = JSON.parse(fs.readFileSync(checkoutAbuseFile, 'utf8'));
+        return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    } catch (_) { return {}; }
+}
+function saveCheckoutAbuse(data) {
+    const tempFile = checkoutAbuseFile + '.tmp';
+    fs.writeFileSync(tempFile, JSON.stringify(data));
+    fs.renameSync(tempFile, checkoutAbuseFile);
+}
+function checkoutAbuseKey(ip) {
+    const secret = process.env.CHECKOUT_ABUSE_HASH_SECRET || process.env.MIDTRANS_SERVER_KEY || process.env.ADMIN_PASS || 'twidyshop-checkout-abuse-v1';
+    return crypto.createHmac('sha256', secret).update(String(ip)).digest('hex');
+}
+function checkoutAbuseGuard(req, res, next) {
+    const ip = String(req.ip || req.socket?.remoteAddress || '').trim();
+    if (!ip) return res.status(503).json({ message: 'Checkout tidak dapat memverifikasi koneksi. Silakan coba lagi.' });
+    const key = checkoutAbuseKey(ip);
+    const now = Date.now();
+    const windowMs = 10 * 60 * 1000;
+    const shortWindowMs = 60 * 1000;
+    const blockMs = 60 * 60 * 1000;
+    const records = readCheckoutAbuse();
+    const record = records[key] && typeof records[key] === 'object' ? records[key] : { attempts: [], blockedUntil: 0 };
+    if (Number(record.blockedUntil) > now) {
+        return res.status(429).json({ message: 'Terlalu banyak percobaan checkout. Akses checkout dari jaringan ini dibatasi sementara. Silakan coba lagi nanti.' });
+    }
+    const attempts = (Array.isArray(record.attempts) ? record.attempts : [])
+        .map(Number).filter(ts => Number.isFinite(ts) && ts > now - windowMs);
+    attempts.push(now);
+    const recentMinute = attempts.filter(ts => ts > now - shortWindowMs).length;
+    if (attempts.length >= 8) {
+        record.attempts = attempts;
+        record.blockedUntil = now + blockMs;
+        records[key] = record;
+        saveCheckoutAbuse(records);
+        console.warn('[Checkout Abuse] IP hash diblokir sementara setelah percobaan checkout berulang.');
+        return res.status(429).json({ message: 'Terlalu banyak percobaan checkout. Akses dari jaringan ini dibatasi selama 1 jam.' });
+    }
+    record.attempts = attempts;
+    record.blockedUntil = 0;
+    records[key] = record;
+    // Hapus catatan yang sudah tidak relevan agar file tetap kecil.
+    for (const [storedKey, stored] of Object.entries(records)) {
+        const validAttempts = Array.isArray(stored?.attempts) ? stored.attempts.filter(ts => Number(ts) > now - windowMs) : [];
+        if (Number(stored?.blockedUntil) <= now && validAttempts.length === 0) delete records[storedKey];
+        else if (storedKey !== key) stored.attempts = validAttempts;
+    }
+    saveCheckoutAbuse(records);
+    if (recentMinute >= 5) {
+        return res.status(429).json({ message: 'Percobaan checkout terlalu cepat. Tunggu sebentar sebelum mencoba lagi.' });
+    }
+    next();
+}
+
 function constantTimeEqual(a, b) {
     const left = Buffer.from(String(a || ''), 'utf8');
     const right = Buffer.from(String(b || ''), 'utf8');
@@ -932,7 +995,7 @@ app.get('/api/transactions', async (req, res) => {
 });
 
 // Endpoint Checkout & Buat Transaksi Midtrans
-app.post('/api/checkout', async (req, res) => {
+app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
   try {
     const body = req.body || {};
     const { targetId, serverId, isDigital, isPasca, cartItems, quoteToken } = body;
