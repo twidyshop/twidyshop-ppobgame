@@ -1290,7 +1290,7 @@ app.post('/api/hotels/search', async (req, res) => {
                 stars: Number(hotel.starRating || hotel.stars || 0),
                 rating: Number(hotel.rating || 0), reviewCount: Number(hotel.reviewCount || hotel.review_count || 0),
                 image: hotel.main_photo || hotel.mainPhoto || hotel.thumbnail || '',
-                facilities: facilities.slice(0, 12),
+                facilities,
                 latitude: Number(loc.latitude || hotel.latitude || 0), longitude: Number(loc.longitude || hotel.longitude || 0),
                 description: String(hotel.hotelDescription || hotel.story || ''),
                 minPrice: Math.min(...prices), currency: offers[0].currency || 'IDR',
