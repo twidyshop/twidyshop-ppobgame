@@ -75,7 +75,7 @@ function nuiteeRequestConfig(apiKey, timeout = 20000) {
 function hotelOrderPublicView(order) {
     return {
         token: order.token, status: order.status, hotel: order.hotel, stay: order.stay,
-        room: order.room, amount: order.amount, currency: order.currency,
+        room: order.room, rooms: order.room?.rooms || [], amount: order.amount, currency: order.currency,
         holder: order.holder ? { firstName: order.holder.firstName, lastName: order.holder.lastName, email: order.holder.email } : null,
         guests: Array.isArray(order.guests) ? order.guests.map(g => ({ firstName: g.firstName, lastName: g.lastName, occupancyNumber: g.occupancyNumber })) : [],
         booking: order.booking ? {
@@ -1248,8 +1248,10 @@ app.post('/api/hotels/search', async (req, res) => {
     const countryCode = String(req.body?.countryCode || 'ID').trim().toUpperCase();
     const checkin = String(req.body?.checkin || '');
     const checkout = String(req.body?.checkout || '');
-    const adults = Math.max(1, Math.min(8, Number.parseInt(req.body?.adults, 10) || 2));
-    const rooms = Math.max(1, Math.min(3, Number.parseInt(req.body?.rooms, 10) || 1));
+    const rawOccupancies = Array.isArray(req.body?.occupancies) ? req.body.occupancies : [{ adults: Number.parseInt(req.body?.adults, 10) || 2, children: [] }];
+    const occupancies = rawOccupancies.slice(0, 3).map(room => ({ adults: Math.max(1, Math.min(8, Number.parseInt(room?.adults, 10) || 2)), children: Array.isArray(room?.children) ? room.children.slice(0, 4).map(age => Math.max(0, Math.min(17, Number.parseInt(age, 10) || 0))) : [] }));
+    const rooms = occupancies.length, adults = occupancies.reduce((sum, room) => sum + room.adults, 0);
+    if (!rooms || rawOccupancies.length > 3) return res.status(400).json({ success: false, message: 'Pilih 1 sampai 3 kamar.' });
     const dateOk = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'));
     if (!cityName || !/^[A-Z]{2}$/.test(countryCode) || !dateOk(checkin) || !dateOk(checkout) ||
         new Date(checkout) <= new Date(checkin) || new Date(checkin) < new Date(new Date().toISOString().slice(0, 10))) {
@@ -1264,7 +1266,6 @@ app.post('/api/hotels/search', async (req, res) => {
         const hotelList = Array.isArray(hotelListResponse.data?.data) ? hotelListResponse.data.data : [];
         if (!hotelList.length) return res.json({ success: true, data: [], message: 'Belum ada hotel yang cocok di tujuan tersebut.' });
         const hotelIds = hotelList.map(h => String(h.id || h.hotelId || '')).filter(Boolean).slice(0, 40);
-        const occupancies = Array.from({ length: rooms }, () => ({ adults, children: [] }));
         const sessionId = crypto.randomBytes(16).toString('hex');
         const ratesResponse = await axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
             hotelIds, occupancies, currency: 'IDR', guestNationality: 'ID',
@@ -1277,10 +1278,8 @@ app.post('/api/hotels/search', async (req, res) => {
             const id = String(hotel.id || hotel.hotelId || '');
             const rateData = rateMap.get(id);
             const roomTypes = Array.isArray(rateData?.roomTypes) ? rateData.roomTypes : [];
-            const offers = roomTypes.flatMap(room => (Array.isArray(room.rates) ? room.rates : []).map(rate => ({
-                ...rate, offerId: room.offerId || rate.offerId || null, roomTypeId: room.roomTypeId || null
-            }))).filter(rate => rate.offerId && Number(rate.retailRate?.total?.[0]?.amount) > 0);
-            const prices = offers.map(rate => Number(rate.retailRate.total[0].amount)).filter(Number.isFinite);
+            const offers = roomTypes.map(room => { const rates=(Array.isArray(room.rates)?room.rates:[]).filter(rate=>Number(rate.retailRate?.total?.[0]?.amount)>0); return {offerId:room.offerId||rates[0]?.offerId||null,rates,total:rates.reduce((sum,rate)=>sum+Number(rate.retailRate.total[0].amount||0),0),currency:rates[0]?.retailRate?.total?.[0]?.currency||'IDR'}; }).filter(offer=>offer.offerId&&offer.rates.length);
+            const prices = offers.map(offer => offer.total).filter(Number.isFinite);
             if (!offers.length) return null;
             return {
                 id, name: hotel.name || hotel.hotelName || 'Hotel',
@@ -1288,11 +1287,11 @@ app.post('/api/hotels/search', async (req, res) => {
                 country: hotel.country || countryCode, stars: Number(hotel.stars || 0),
                 rating: Number(hotel.rating || 0), reviewCount: Number(hotel.review_count || hotel.reviewCount || 0),
                 image: hotel.main_photo || hotel.mainPhoto || hotel.thumbnail || '',
-                minPrice: Math.min(...prices), currency: offers[0].retailRate.total[0].currency || 'IDR',
+                minPrice: Math.min(...prices), currency: offers[0].currency || 'IDR',
                 offerCount: offers.length
             };
         }).filter(Boolean).sort((a, b) => a.minPrice - b.minPrice);
-        return res.json({ success: true, data: hotels, stay: { checkin, checkout, adults, rooms, sessionId, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
+        return res.json({ success: true, data: hotels, stay: { checkin, checkout, adults, rooms, occupancies, sessionId, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
         console.error('[Nuitee Hotel Search]', error.response?.status || '', detail || error.message);
@@ -1306,8 +1305,9 @@ app.post('/api/hotels/detail', async (req, res) => {
     const hotelId = String(req.body?.hotelId || '').trim();
     const checkin = String(req.body?.checkin || '');
     const checkout = String(req.body?.checkout || '');
-    const adults = Math.max(1, Math.min(8, Number.parseInt(req.body?.adults, 10) || 2));
-    const rooms = Math.max(1, Math.min(3, Number.parseInt(req.body?.rooms, 10) || 1));
+    const rawOccupancies = Array.isArray(req.body?.occupancies) ? req.body.occupancies : [{ adults: Number.parseInt(req.body?.adults, 10) || 2, children: [] }];
+    const occupancies = rawOccupancies.slice(0, 3).map(room => ({ adults: Math.max(1, Math.min(8, Number.parseInt(room?.adults, 10) || 2)), children: Array.isArray(room?.children) ? room.children.slice(0, 4).map(age => Math.max(0, Math.min(17, Number.parseInt(age, 10) || 0))) : [] }));
+    const rooms = occupancies.length, adults = occupancies.reduce((sum, room) => sum + room.adults, 0);
     const sessionId = String(req.body?.sessionId || '');
     if (!/^[a-zA-Z0-9_-]{3,40}$/.test(hotelId) || !/^\d{4}-\d{2}-\d{2}$/.test(checkin) || !/^\d{4}-\d{2}-\d{2}$/.test(checkout) || new Date(checkout) <= new Date(checkin) || (sessionId && !/^[a-f0-9]{32}$/.test(sessionId))) {
         return res.status(400).json({ success: false, message: 'Data hotel atau tanggal tidak valid.' });
@@ -1318,7 +1318,7 @@ app.post('/api/hotels/detail', async (req, res) => {
             axios.get(NUITEE_SEARCH_BASE + '/data/hotel', { ...config, params: { hotelId, timeout: 10 } }),
             axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
                 hotelIds: [hotelId],
-                occupancies: Array.from({ length: rooms }, () => ({ adults, children: [] })),
+                occupancies,
                 currency: 'IDR', guestNationality: 'ID', checkin, checkout,
                 timeout: 12, roomMapping: true, maxRatesPerHotel: 20,
                 ...(sessionId ? { sessionId } : {})
@@ -1328,10 +1328,8 @@ app.post('/api/hotels/detail', async (req, res) => {
         const hotel = detailResponse.data?.data || {};
         const row = (ratesResponse.data?.data || []).find(item => String(item.hotelId) === hotelId);
         const roomTypes = Array.isArray(row?.roomTypes) ? row.roomTypes : [];
-        const rates = roomTypes.flatMap(room => (room.rates || []).map(rate => ({
-            ...rate, offerId: room.offerId || rate.offerId || null, roomTypeId: room.roomTypeId || null
-        }))).filter(rate => rate.offerId && Number(rate.retailRate?.total?.[0]?.amount) > 0);
-        rates.sort((a, b) => Number(a.retailRate.total[0].amount) - Number(b.retailRate.total[0].amount));
+        const rates = roomTypes.map(room => { const roomRates=(room.rates||[]).filter(rate=>Number(rate.retailRate?.total?.[0]?.amount)>0),total=roomRates.reduce((n,rate)=>n+Number(rate.retailRate.total[0].amount||0),0),first=roomRates[0]||{};return {...first,offerId:room.offerId||first.offerId||null,roomTypeId:room.roomTypeId||null,rates:roomRates,retailRate:{total:[{amount:total,currency:first.retailRate?.total?.[0]?.currency||'IDR'}]}};}).filter(room=>room.offerId&&room.rates.length);
+        rates.sort((a,b)=>Number(a.retailRate.total[0].amount)-Number(b.retailRate.total[0].amount));
         return res.json({ success: true, data: { ...hotel, id: hotel.id || hotelId, rates } });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
@@ -1351,7 +1349,9 @@ app.post('/api/hotels/prebook', async (req, res) => {
     const hotel = req.body?.hotel || {};
     const stay = req.body?.stay || {};
     const room = req.body?.room || {};
-    if (!offerId || offerId.length > 5000 || !firstName || !lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const roomList = Array.isArray(room.rooms) ? room.rooms.slice(0, 3) : [];
+    const occupancies = Array.isArray(stay.occupancies) ? stay.occupancies.slice(0, 3) : [{ adults: Number(stay.adults) || 2, children: [] }];
+    if (!offerId || offerId.length > 5000 || !firstName || !lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !roomList.length || roomList.length !== occupancies.length) {
         return res.status(400).json({ success: false, message: 'Nama dan email pemesan harus diisi dengan benar.' });
     }
     try {
@@ -1368,10 +1368,10 @@ app.post('/api/hotels/prebook', async (req, res) => {
             token, status: 'PAYMENT_PENDING', environment: cfg.environment,
             prebookId: data.prebookId, transactionId: data.transactionId, secretKey: data.secretKey,
             holder: { firstName, lastName, email },
-            guests: [{ occupancyNumber: 1, firstName, lastName, email }],
+            guests: occupancies.map((occupancy, index) => ({ occupancyNumber: index + 1, firstName, lastName, email })),
             hotel: { id: String(hotel.id || data.hotelId || ''), name: String(hotel.name || 'Hotel').slice(0, 160), image: String(hotel.image || '').slice(0, 1000), address: String(hotel.address || '').slice(0, 300) },
-            stay: { checkin: String(stay.checkin || ''), checkout: String(stay.checkout || ''), adults: Number(stay.adults) || 2, rooms: Number(stay.rooms) || 1 },
-            room: { name: String(room.name || '').slice(0, 200), boardName: String(room.boardName || '').slice(0, 100), refundableTag: String(room.refundableTag || '').slice(0, 20) },
+            stay: { checkin: String(stay.checkin || ''), checkout: String(stay.checkout || ''), adults: occupancies.reduce((sum, item) => sum + (Number(item.adults) || 1), 0), rooms: roomList.length, occupancies },
+            room: { name: String(room.name || 'Paket kamar').slice(0, 200), boardName: String(room.boardName || '').slice(0, 100), refundableTag: String(room.refundableTag || '').slice(0, 20), rooms: roomList.map(item => ({ name: String(item.name || 'Kamar').slice(0, 200), boardName: String(item.boardName || '').slice(0, 100), refundableTag: String(item.refundableTag || '').slice(0, 20), adults: Number(item.adults) || 1, children: Array.isArray(item.children) ? item.children.slice(0, 4) : [] })) },
             amount: Number.isFinite(price) ? price : null, currency,
             createdAt: new Date().toISOString()
         };
