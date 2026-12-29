@@ -185,7 +185,7 @@ function showHotelVoucher(){
  const overlay=document.createElement('section');overlay.id='hotelVoucherOverlay';
  overlay.style.cssText='position:fixed;inset:0;z-index:400;background:rgba(3,8,18,.96);overflow-y:auto;padding:20px 14px;color:#172033;';
  const rows=[['Nama tamu utama',(g.firstName||'')+' '+(g.lastName||'')],['Jumlah tamu',(s.adults||1)+' orang'],['Jumlah kamar',(s.rooms||1)+' kamar'],['Check-in',s.checkin||'-'],['Check-out',s.checkout||'-'],['Durasi',nights+' malam'],['Tipe kamar',r.name||'Tidak tersedia'],['Paket kamar',r.boardName||'Tidak tersedia'],['Kebijakan pembatalan',policy],['Booking ID Nuitee',b.bookingId||'-']];
- overlay.innerHTML='<div data-hotel-voucher-card style="max-width:920px;margin:12px auto 35px;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 24px 80px #0008"><header style="padding:28px 32px;background:#101c2e;color:#fff"><div style="font-size:12px;font-weight:900;letter-spacing:2px;color:#f6c94a">TWIDYSHOP · HOTEL VOUCHER</div><h2 style="font-size:28px;font-weight:900;margin:12px 0 5px">Voucher Reservasi Hotel</h2><div style="color:#cbd5e1;font-size:14px">Dokumen konfirmasi pemesanan akomodasi</div></header><main style="padding:28px 32px"><div style="display:inline-block;background:#dcfce7;color:#166534;border-radius:30px;padding:7px 13px;font-size:12px;font-weight:900">✓ RESERVASI TERKONFIRMASI</div><div style="margin:20px 0;padding:18px;border:1px dashed #a1a1aa;border-radius:14px;background:#f8fafc"><div style="font-size:11px;font-weight:800;letter-spacing:1px;color:#64748b">KODE KONFIRMASI HOTEL</div><div style="font:800 25px/1.4 monospace;overflow-wrap:anywhere;color:#a16207;margin-top:7px">'+hotelEsc(code)+'</div></div><div style="display:flex;gap:18px;align-items:center;margin:22px 0">'+(h.image?'<img src="'+hotelEsc(h.image)+'" alt="Foto hotel" style="width:150px;height:112px;object-fit:cover;border-radius:12px;background:#e2e8f0">':'')+'<div><h3 style="font-size:21px;font-weight:900;margin:0 0 6px;color:#111827">'+hotelEsc(h.name||'Hotel')+'</h3><div style="font-size:13px;line-height:1.5;color:#64748b">'+hotelEsc(h.address||'Alamat tidak tersedia')+'</div></div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 24px;border-top:1px solid #e2e8f0">'+rows.map(x=>'<div style="padding:15px 0;border-bottom:1px solid #e2e8f0"><div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.5px">'+hotelEsc(x[0])+'</div><div style="font-size:15px;font-weight:800;color:#172033;margin-top:5px;overflow-wrap:anywhere">'+hotelEsc(x[1])+'</div></div>').join('')+'</div><div style="margin-top:24px;padding:18px;border-radius:12px;background:#f1f5f9;display:flex;justify-content:space-between;gap:14px;font-size:17px;font-weight:900"><span>Total pembayaran</span><span>'+hotelEsc(hotelFormatMoney(o.amount,o.currency))+'</span></div></main><footer style="padding:20px 32px;background:#f8fafc;color:#64748b;font-size:12px;line-height:1.6">Tunjukkan kode konfirmasi ini kepada petugas hotel saat check-in. Waktu check-in/check-out dan persyaratan identitas mengikuti kebijakan properti.<br><strong>TwidyShop</strong> · Pemesanan hotel diproses melalui Nuitee.</footer><div style="display:flex;gap:12px;justify-content:flex-end;padding:18px 24px;background:#fff;border-top:1px solid #e2e8f0"><button type="button" onclick="closeHotelVoucher()" style="padding:13px 20px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;color:#334155;font-weight:800">Tutup</button><button type="button" onclick="saveHotelVoucherPdf()" style="padding:13px 22px;border:0;border-radius:11px;background:#f6c94a;color:#111827;font-weight:900"><i class="fas fa-file-pdf" style="margin-right:8px"></i>Simpan PDF</button></div></div>';
+ overlay.innerHTML='<div data-hotel-voucher-card style="max-width:920px;margin:12px auto 35px;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 24px 80px #0008"><header style="padding:28px 32px;background:#101c2e;color:#fff"><div style="font-size:12px;font-weight:900;letter-spacing:2px;color:#f6c94a">TWIDYSHOP · HOTEL VOUCHER</div><h2 style="font-size:28px;font-weight:900;margin:12px 0 5px">Voucher Reservasi Hotel</h2><div style="color:#cbd5e1;font-size:14px">Dokumen konfirmasi pemesanan akomodasi</div></header><main style="padding:28px 32px"><div style="display:inline-block;background:#dcfce7;color:#166534;border-radius:30px;padding:7px 13px;font-size:12px;font-weight:900">✓ RESERVASI TERKONFIRMASI</div><div style="margin:20px 0;padding:18px;border:1px dashed #a1a1aa;border-radius:14px;background:#f8fafc"><div style="font-size:11px;font-weight:800;letter-spacing:1px;color:#64748b">KODE KONFIRMASI HOTEL</div><div style="font:800 25px/1.4 monospace;overflow-wrap:anywhere;color:#a16207;margin-top:7px">'+hotelEsc(code)+'</div></div><div style="display:flex;gap:18px;align-items:center;margin:22px 0">'+(h.image?'<img crossorigin="anonymous" src="'+hotelEsc(h.image)+'" alt="Foto hotel" style="width:150px;height:112px;object-fit:cover;border-radius:12px;background:#e2e8f0">':'')+'<div><h3 style="font-size:21px;font-weight:900;margin:0 0 6px;color:#111827">'+hotelEsc(h.name||'Hotel')+'</h3><div style="font-size:13px;line-height:1.5;color:#64748b">'+hotelEsc(h.address||'Alamat tidak tersedia')+'</div></div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 24px;border-top:1px solid #e2e8f0">'+rows.map(x=>'<div style="padding:15px 0;border-bottom:1px solid #e2e8f0"><div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.5px">'+hotelEsc(x[0])+'</div><div style="font-size:15px;font-weight:800;color:#172033;margin-top:5px;overflow-wrap:anywhere">'+hotelEsc(x[1])+'</div></div>').join('')+'</div><div style="margin-top:24px;padding:18px;border-radius:12px;background:#f1f5f9;display:flex;justify-content:space-between;gap:14px;font-size:17px;font-weight:900"><span>Total pembayaran</span><span>'+hotelEsc(hotelFormatMoney(o.amount,o.currency))+'</span></div></main><footer style="padding:20px 32px;background:#f8fafc;color:#64748b;font-size:12px;line-height:1.6">Tunjukkan kode konfirmasi ini kepada petugas hotel saat check-in. Waktu check-in/check-out dan persyaratan identitas mengikuti kebijakan properti.<br><strong>TwidyShop</strong> · Pemesanan hotel diproses melalui Nuitee.</footer><div data-html2canvas-ignore="true" style="display:flex;gap:12px;justify-content:flex-end;padding:18px 24px;background:#fff;border-top:1px solid #e2e8f0;flex-wrap:wrap"><button type="button" onclick="shareHotelVoucherImage()" style="padding:13px 20px;border:0;border-radius:11px;background:#dbeafe;color:#1e40af;font-weight:900"><i class="fas fa-share-nodes" style="margin-right:8px"></i>Bagikan Gambar</button><button type="button" onclick="closeHotelVoucher()" style="padding:13px 20px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;color:#334155;font-weight:800">Tutup</button><button type="button" onclick="saveHotelVoucherPdf()" style="padding:13px 22px;border:0;border-radius:11px;background:#f6c94a;color:#111827;font-weight:900"><i class="fas fa-file-pdf" style="margin-right:8px"></i>Simpan PDF</button></div></div>';
  document.body.appendChild(overlay);
  window.currentHotelVoucherRows=rows;
 }
@@ -198,23 +198,52 @@ async function loadHotelPdfLibraries(){
  ]);
  try{await window.__hotelVoucherLibLoading;}finally{window.__hotelVoucherLibLoading=null;}
 }
-async function saveHotelVoucherPdf(){
+async function captureHotelVoucherCanvas(){
  const card=document.querySelector('#hotelVoucherOverlay [data-hotel-voucher-card]');
- if(!card)return alert('Preview voucher tidak ditemukan.');
+ if(!card)throw new Error('Preview voucher tidak ditemukan.');
+ await loadHotelPdfLibraries();
+ const image=card.querySelector('img');
+ if(image){
+  image.crossOrigin='anonymous';
+  if(!image.complete){await new Promise(resolve=>{image.onload=resolve;image.onerror=resolve;setTimeout(resolve,8000);});}
+  if(image.decode){try{await image.decode();}catch(e){}}
+ }
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ return await window.html2canvas(card,{scale:2,useCORS:true,allowTaint:false,backgroundColor:'#ffffff',logging:false,windowWidth:Math.max(card.scrollWidth,920),imageTimeout:15000,ignoreElements:el=>el.hasAttribute&&el.hasAttribute('data-html2canvas-ignore')});
+}
+function hotelVoucherFileName(ext){
+ const name=String((currentHotelOrderForVoucher?.hotel||{}).name||'Hotel').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-|-$/g,'').slice(0,40)||'Hotel';
+ return 'Voucher-TwidyShop-'+name+'.'+ext;
+}
+async function saveHotelVoucherPdf(){
  const button=document.querySelector('#hotelVoucherOverlay button[onclick="saveHotelVoucherPdf()"]');
  if(button){button.disabled=true;button.textContent='Menyiapkan PDF...';}
  try{
-  await loadHotelPdfLibraries();
-  const canvas=await window.html2canvas(card,{scale:2,useCORS:true,allowTaint:false,backgroundColor:'#ffffff',logging:false,windowWidth:Math.max(card.scrollWidth,920)});
-  const image=canvas.toDataURL('image/jpeg',0.98);
+  const canvas=await captureHotelVoucherCanvas(),image=canvas.toDataURL('image/jpeg',0.98);
   const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
   const margin=8,ratio=Math.min((210-margin*2)/canvas.width,(297-margin*2)/canvas.height),w=canvas.width*ratio,h=canvas.height*ratio;
   doc.addImage(image,'JPEG',(210-w)/2,(297-h)/2,w,h,undefined,'FAST');
-  const name=String((currentHotelOrderForVoucher?.hotel||{}).name||'Hotel').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-|-$/g,'').slice(0,40)||'Hotel';
-  doc.save('Voucher-TwidyShop-'+name+'.pdf');
- }catch(e){console.error('Hotel voucher PDF:',e);alert(e.message||'PDF gagal dibuat.');}
+  doc.save(hotelVoucherFileName('pdf'));
+ }catch(e){console.error('Hotel voucher PDF:',e);alert(e.message||'PDF gagal dibuat. Jika foto hotel tidak muncul, coba muat ulang voucher.');}
  finally{if(button){button.disabled=false;button.innerHTML='<i class="fas fa-file-pdf" style="margin-right:8px"></i>Simpan PDF';}}
-}async function handleHotelPaymentReturn(){
+}
+async function shareHotelVoucherImage(){
+ const button=document.querySelector('#hotelVoucherOverlay button[onclick="shareHotelVoucherImage()"]');
+ if(button){button.disabled=true;button.textContent='Menyiapkan gambar...';}
+ try{
+  const canvas=await captureHotelVoucherCanvas();
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Gagal membuat gambar voucher.')),'image/png'));
+  const file=new File([blob],hotelVoucherFileName('png'),{type:'image/png'});
+  if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+   await navigator.share({files:[file],title:'Voucher Hotel TwidyShop',text:'Voucher reservasi hotel terkonfirmasi.'});
+  }else{
+   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=hotelVoucherFileName('png');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+   alert('Gambar voucher berhasil diunduh. Kamu bisa membagikannya dari galeri.');
+  }
+ }catch(e){if(e.name!=='AbortError'){console.error('Share hotel voucher:',e);alert(e.message||'Gambar voucher gagal dibagikan.');}}
+ finally{if(button){button.disabled=false;button.innerHTML='<i class="fas fa-share-nodes" style="margin-right:8px"></i>Bagikan Gambar';}}
+}
+async function handleHotelPaymentReturn(){
     const params=new URLSearchParams(window.location.search);
     if(params.get('hotel_payment')!=='success')return;
     const token=params.get('ref')||'';
