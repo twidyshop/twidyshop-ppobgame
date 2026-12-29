@@ -2349,6 +2349,9 @@
                 return;
             }
             button.disabled = true;
+            // Simpan email pemilik OTP agar kode lama tidak dipakai untuk email lain.
+            panel.dataset.email = email;
+            document.getElementById('transactionOtpCode').value = '';
             try {
                 const response = await fetch('/api/transactions/otp/request', {
                     method: 'POST',
@@ -2377,6 +2380,16 @@
             const searchButton = document.getElementById('searchTransactionButton');
             const isOrderId = /^TW-\d+-[a-f0-9]{16}$/i.test(query);
             const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query);
+
+            // Bersihkan hasil sebelumnya setiap kali pencarian baru dimulai.
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-textMuted">Memproses pencarian...</td></tr>';
+
+            // OTP hanya berlaku untuk email yang terakhir meminta kode.
+            if (isEmail && otpPanel.dataset.email !== query.toLowerCase()) {
+                otpCode.value = '';
+                otpPanel.classList.add('hidden');
+                searchButton.innerHTML = '<i class="fas fa-search"></i> Cari';
+            }
 
             if (!isOrderId) {
                 if (!isEmail) {
