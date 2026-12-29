@@ -2441,7 +2441,7 @@
                 const filtered = Array.isArray(data)
                     ? data.filter(t => isOrderId
                         ? String(t?.order_id || '').toLowerCase() === query.toLowerCase()
-                        : String(t?.target_id || '').trim().toLowerCase() === query.toLowerCase())
+                        : (String(t?.target_id || '').trim().toLowerCase() === query.toLowerCase() || String(t?.customer_email || '').trim().toLowerCase() === query.toLowerCase()))
                     : [];
                 if (filtered.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-400">Belum ada transaksi yang cocok dengan email tersebut.</td></tr>';
@@ -2475,7 +2475,7 @@
                             <td class="p-3 font-medium break-all min-w-[100px]">${escapedTargetId}</td>
                             <td class="p-3 break-words min-w-[150px]">${escapedProductName}</td>
                             <td class="p-3 font-bold text-blue-400 whitespace-nowrap">Rp ${safeAmount}</td>
-                            <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap ${badgeColor}">${escapedStatus}</span></td>
+                            <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap ${badgeColor}">${escapedStatus}</span>${t.hotel_order ? '<div class="mt-1 text-[10px] text-textMuted">Pembayaran: '+escapeHtml(t.payment_status || 'PAID')+'</div>' : ''}</td>
                             <td class="p-3 font-mono text-xs text-green-300 font-bold leading-relaxed whitespace-pre-wrap break-all min-w-[150px]">${snDisplay}</td>
                             <td class="p-3 text-center min-w-[100px]"><div class="flex items-center justify-center gap-1.5">
                                 <button onclick="openReceiptModal('${escapedOrderId}', '${escapeHtml(dateStr)}', '${escapedProductName}', '${escapedTargetId}', '${safeAmount}', '${escapedSn}')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Lihat Struk"><i class="fas fa-print"></i></button>
@@ -2485,7 +2485,7 @@
                         <tr class="md:hidden block border-b border-borderDim p-4 space-y-3"><td colspan="7" class="block w-full p-0">
                             <div class="bg-bgInput rounded-xl p-4 border border-borderDim space-y-3">
                                 <div class="flex justify-between items-start border-b border-borderDim pb-2 gap-2"><div class="flex-1 min-w-0"><div class="font-mono font-bold text-white text-xs break-all">${escapedOrderId}</div><div class="text-[10px] text-textMuted">${dateStr}</div></div><span class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ${badgeColor}">${escapedStatus}</span></div>
-                                <div class="space-y-1 text-xs"><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Tujuan:</span><span class="font-medium text-white break-all text-right">${escapedTargetId}</span></div><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Produk:</span><span class="font-medium text-white break-words text-right">${escapedProductName}</span></div><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Total:</span><span class="font-bold text-blue-400 shrink-0">Rp ${safeAmount}</span></div></div>
+                                <div class="space-y-1 text-xs"><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Tujuan:</span><span class="font-medium text-white break-all text-right">${escapedTargetId}</span></div><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Produk:</span><span class="font-medium text-white break-words text-right">${escapedProductName}</span></div><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Total:</span><span class="font-bold text-blue-400 shrink-0">Rp ${safeAmount}</span></div>${t.hotel_order ? '<div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Pembayaran:</span><span class="font-semibold text-white">'+escapeHtml(t.payment_status || 'PAID')+'</span></div>' : ''}</div>
                                 <div class="bg-bgCard p-2.5 rounded-lg border border-borderDim font-mono text-xs text-green-300 font-bold leading-relaxed whitespace-pre-wrap break-all"><div class="text-[10px] text-textMuted uppercase mb-1">SN / Link Download:</div>${snDisplay}</div>
                                 <div class="flex gap-2 pt-1"><button onclick="openReceiptModal('${escapedOrderId}', '${escapeHtml(dateStr)}', '${escapedProductName}', '${escapedTargetId}', '${safeAmount}', '${escapedSn}')" class="flex-1 bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white py-2 rounded-lg transition text-xs font-bold flex items-center justify-center gap-1.5"><i class="fas fa-print"></i> Cek Struk</button><button onclick="hubungiCS('${escapedOrderId}')" class="flex-1 bg-green-600/20 text-green-400 hover:bg-green-500 hover:text-white py-2 rounded-lg transition text-xs font-bold flex items-center justify-center gap-1.5"><i class="fab fa-whatsapp"></i> Bantuan CS</button></div>
                             </div>
