@@ -245,6 +245,7 @@ async function sendFinalTransactionEmail(trx) {
     const email = String(trx?.customer_email || (trx?.is_digital ? trx?.target_id : '') || '').trim().toLowerCase();
     if (!resendKey || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
     if (!['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) return false;
+    if (String(trx.status).toUpperCase() === 'SUKSES' && !trx.is_digital && isMissingSupplierSn(trx.sn)) return false;
     if (trx.receipt_email_sent_at || receiptEmailInFlight.has(String(trx.order_id))) return false;
     const orderId = String(trx.order_id || '');
     if (!orderId) return false;
