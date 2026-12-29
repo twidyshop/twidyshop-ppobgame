@@ -1281,12 +1281,18 @@ app.post('/api/hotels/search', async (req, res) => {
             const offers = roomTypes.map(room => { const rates=(Array.isArray(room.rates)?room.rates:[]).filter(rate=>Number(rate.retailRate?.total?.[0]?.amount)>0); return {offerId:room.offerId||rates[0]?.offerId||null,rates,total:rates.reduce((sum,rate)=>sum+Number(rate.retailRate.total[0].amount||0),0),currency:rates[0]?.retailRate?.total?.[0]?.currency||'IDR'}; }).filter(offer=>offer.offerId&&offer.rates.length);
             const prices = offers.map(offer => offer.total).filter(Number.isFinite);
             if (!offers.length) return null;
+            const loc = hotel.location || {};
+            const facilities = Array.isArray(hotel.hotelFacilities) ? hotel.hotelFacilities : Array.isArray(hotel.facilities) ? hotel.facilities.map(x => typeof x === 'string' ? x : x?.name).filter(Boolean) : [];
             return {
                 id, name: hotel.name || hotel.hotelName || 'Hotel',
-                address: hotel.address || '', city: hotel.city || cityName,
-                country: hotel.country || countryCode, stars: Number(hotel.stars || 0),
-                rating: Number(hotel.rating || 0), reviewCount: Number(hotel.review_count || hotel.reviewCount || 0),
+                address: hotel.address || '', city: hotel.city || hotel.city_name || cityName,
+                country: hotel.country || hotel.country_code || countryCode,
+                stars: Number(hotel.starRating || hotel.stars || 0),
+                rating: Number(hotel.rating || 0), reviewCount: Number(hotel.reviewCount || hotel.review_count || 0),
                 image: hotel.main_photo || hotel.mainPhoto || hotel.thumbnail || '',
+                facilities: facilities.slice(0, 12),
+                latitude: Number(loc.latitude || hotel.latitude || 0), longitude: Number(loc.longitude || hotel.longitude || 0),
+                description: String(hotel.hotelDescription || hotel.story || ''),
                 minPrice: Math.min(...prices), currency: offers[0].currency || 'IDR',
                 offerCount: offers.length
             };
@@ -1296,6 +1302,24 @@ app.post('/api/hotels/search', async (req, res) => {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
         console.error('[Nuitee Hotel Search]', error.response?.status || '', detail || error.message);
         return res.status(502).json({ success: false, message: detail || 'Pencarian hotel sedang bermasalah. Silakan coba lagi.' });
+    }
+});
+
+app.get('/api/hotels/reviews/:hotelId', async (req, res) => {
+    const cfg = getNuiteeConfig();
+    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi.' });
+    const hotelId = String(req.params.hotelId || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,40}$/.test(hotelId)) return res.status(400).json({ success: false, message: 'ID hotel tidak valid.' });
+    try {
+        const response = await axios.get(NUITEE_SEARCH_BASE + '/data/reviews', {
+            ...nuiteeRequestConfig(cfg.apiKey, 12000), params: { hotelId, limit: 6, offset: 0, timeout: 8 }
+        });
+        const payload = response.data?.data;
+        const reviews = Array.isArray(payload) ? payload : Array.isArray(payload?.reviews) ? payload.reviews : [];
+        return res.json({ success: true, data: reviews.slice(0, 6) });
+    } catch (error) {
+        console.warn('[Nuitee Hotel Reviews]', error.response?.status || '', error.message);
+        return res.json({ success: true, data: [], unavailable: true });
     }
 });
 
@@ -1328,7 +1352,15 @@ app.post('/api/hotels/detail', async (req, res) => {
         const hotel = detailResponse.data?.data || {};
         const row = (ratesResponse.data?.data || []).find(item => String(item.hotelId) === hotelId);
         const roomTypes = Array.isArray(row?.roomTypes) ? row.roomTypes : [];
-        const rates = roomTypes.map(room => { const roomRates=(room.rates||[]).filter(rate=>Number(rate.retailRate?.total?.[0]?.amount)>0),total=roomRates.reduce((n,rate)=>n+Number(rate.retailRate.total[0].amount||0),0),first=roomRates[0]||{};return {...first,offerId:room.offerId||first.offerId||null,roomTypeId:room.roomTypeId||null,rates:roomRates,retailRate:{total:[{amount:total,currency:first.retailRate?.total?.[0]?.currency||'IDR'}]}};}).filter(room=>room.offerId&&room.rates.length);
+        const mappedRooms = new Map((Array.isArray(hotel.rooms) ? hotel.rooms : []).map(room => [String(room.id), room]));
+        const rates = roomTypes.map(room => {
+            const roomRates = (room.rates || []).filter(rate => Number(rate.retailRate?.total?.[0]?.amount) > 0).map(rate => ({
+                ...rate, roomDetails: rate.mappedRoomId != null ? (mappedRooms.get(String(rate.mappedRoomId)) || null) : null
+            }));
+            const total = roomRates.reduce((sum, rate) => sum + Number(rate.retailRate.total[0].amount || 0), 0);
+            const first = roomRates[0] || {};
+            return { ...first, offerId: room.offerId || first.offerId || null, roomTypeId: room.roomTypeId || null, rates: roomRates, retailRate: { total: [{ amount: total, currency: first.retailRate?.total?.[0]?.currency || 'IDR' }] } };
+        }).filter(room => room.offerId && room.rates.length);
         rates.sort((a,b)=>Number(a.retailRate.total[0].amount)-Number(b.retailRate.total[0].amount));
         return res.json({ success: true, data: { ...hotel, id: hotel.id || hotelId, rates } });
     } catch (error) {
