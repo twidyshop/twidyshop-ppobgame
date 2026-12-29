@@ -72,6 +72,23 @@ function getNuiteeConfig() {
 function nuiteeRequestConfig(apiKey, timeout = 20000) {
     return { headers: { 'X-API-Key': apiKey, Accept: 'application/json', 'Content-Type': 'application/json' }, timeout };
 }
+
+let nuiteeFacilityNamesCache = null;
+let nuiteeFacilityNamesCacheAt = 0;
+async function getNuiteeFacilityNames(config) {
+    if (nuiteeFacilityNamesCache && Date.now() - nuiteeFacilityNamesCacheAt < 6 * 60 * 60 * 1000) return nuiteeFacilityNamesCache;
+    try {
+        const response = await axios.get(NUITEE_SEARCH_BASE + '/data/facilities', { ...config, params: { language: 'en', timeout: 8 } });
+        const rows = Array.isArray(response.data?.data) ? response.data.data : [];
+        if (rows.length) {
+            nuiteeFacilityNamesCache = new Map(rows.map(item => [String(item.facility_id), String(item.facility || '')]).filter(entry => entry[1]));
+            nuiteeFacilityNamesCacheAt = Date.now();
+        }
+    } catch (error) {
+        console.warn('[Nuitee Facility Catalog]', error.response?.status || '', error.message);
+    }
+    return nuiteeFacilityNamesCache || new Map();
+}
 function hotelOrderPublicView(order) {
     return {
         token: order.token, status: order.status, hotel: order.hotel, stay: order.stay,
@@ -1266,6 +1283,7 @@ app.post('/api/hotels/search', async (req, res) => {
         const hotelList = Array.isArray(hotelListResponse.data?.data) ? hotelListResponse.data.data : [];
         if (!hotelList.length) return res.json({ success: true, data: [], message: 'Belum ada hotel yang cocok di tujuan tersebut.' });
         const hotelIds = hotelList.map(h => String(h.id || h.hotelId || '')).filter(Boolean).slice(0, 40);
+        const facilityNames = await getNuiteeFacilityNames(config);
         const sessionId = crypto.randomBytes(16).toString('hex');
         const ratesResponse = await axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
             hotelIds, occupancies, currency: 'IDR', guestNationality: 'ID',
@@ -1282,7 +1300,11 @@ app.post('/api/hotels/search', async (req, res) => {
             const prices = offers.map(offer => offer.total).filter(Number.isFinite);
             if (!offers.length) return null;
             const loc = hotel.location || {};
-            const facilities = Array.isArray(hotel.hotelFacilities) ? hotel.hotelFacilities : Array.isArray(hotel.facilities) ? hotel.facilities.map(x => typeof x === 'string' ? x : x?.name).filter(Boolean) : [];
+            const facilities = Array.isArray(hotel.hotelFacilities) && hotel.hotelFacilities.length
+                ? hotel.hotelFacilities
+                : Array.isArray(hotel.facilities) && hotel.facilities.length
+                    ? hotel.facilities.map(x => typeof x === 'string' ? x : x?.name).filter(Boolean)
+                    : Array.isArray(hotel.facilityIds) ? hotel.facilityIds.map(id => facilityNames.get(String(id))).filter(Boolean) : [];
             return {
                 id, name: hotel.name || hotel.hotelName || 'Hotel',
                 address: hotel.address || '', city: hotel.city || hotel.city_name || cityName,
