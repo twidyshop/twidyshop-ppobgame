@@ -256,6 +256,12 @@ async function sendFinalTransactionEmail(trx) {
         const target = receiptEscape(trx.target_id || '-');
         const amount = Number(trx.amount || 0).toLocaleString('id-ID');
         const date = new Date(trx.created_at || Date.now()).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+        const paymentState = String(trx.payment_status || '').toLowerCase();
+        const paymentLabel = ['settlement', 'capture'].includes(paymentState) ? 'Lunas / terkonfirmasi'
+            : paymentState === 'expire' ? 'Kedaluwarsa'
+            : paymentState === 'cancel' ? 'Dibatalkan'
+            : paymentState === 'deny' ? 'Ditolak'
+            : receiptEscape(paymentState || 'Tidak diketahui');
         const items = Array.isArray(trx.cart_items) ? trx.cart_items : [];
         const itemHtml = items.length ? '<ul style="padding-left:20px;">' + items.map(item => {
             const name = receiptEscape(item.name || 'Produk Digital');
@@ -279,7 +285,7 @@ async function sendFinalTransactionEmail(trx) {
                 <tr><td style="padding:7px 0;color:#64748b;">Produk</td><td style="padding:7px 0;text-align:right;">${productName}</td></tr>
                 <tr><td style="padding:7px 0;color:#64748b;">Tujuan</td><td style="padding:7px 0;text-align:right;">${target}</td></tr>
                 <tr><td style="padding:7px 0;color:#64748b;">Total</td><td style="padding:7px 0;text-align:right;font-weight:800;">Rp ${amount}</td></tr>
-                <tr><td style="padding:7px 0;color:#64748b;">Status pembayaran</td><td style="padding:7px 0;text-align:right;">Lunas / terkonfirmasi</td></tr>
+                <tr><td style="padding:7px 0;color:#64748b;">Status pembayaran</td><td style="padding:7px 0;text-align:right;">${paymentLabel}</td></tr>
                 <tr><td style="padding:7px 0;color:#64748b;">Status pesanan</td><td style="padding:7px 0;text-align:right;font-weight:800;color:${isSuccess ? '#15803d' : '#b91c1c'};">${statusLabel}</td></tr>
               </table>
               <div style="margin-top:18px;padding:14px;background:#f8fafc;border-radius:8px;">
@@ -1141,6 +1147,8 @@ app.get('/api/transactions', async (req, res) => {
         }
 
         if (requestedOrderId) {
+            const receiptCandidate = db.find(t => t.order_id === requestedOrderId && ['SUKSES', 'GAGAL'].includes(String(t.status || '').toUpperCase()) && !t.receipt_email_sent_at);
+            if (receiptCandidate) await sendFinalTransactionEmail(receiptCandidate);
             if (!/^TW-\d+-[a-f0-9]{16}$/i.test(requestedOrderId)) return res.status(404).json({ message: 'Transaksi tidak ditemukan.' });
             const found = db.find(t => t.order_id === requestedOrderId);
             return found ? res.status(200).json([found]) : res.status(404).json({ message: 'Transaksi tidak ditemukan.' });
@@ -1389,13 +1397,13 @@ app.post('/api/webhook', async (req, res) => {
                 else if (trx.status === 'SUKSES') trx.sn = 'Diproses (Menunggu Pembaruan)';
                 else trx.sn = 'Transaksi gagal.';
                 saveDB(db);
+                if (['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) await sendFinalTransactionEmail(trx);
             } catch (err) {
                 // Timeout tidak berarti transaksi gagal; jangan kirim ulang otomatis agar tidak dobel.
                 console.error('[Haybi] Respons transaksi belum dapat dipastikan:', err.message);
                 trx.status = 'DIPROSES';
                 trx.sn = 'Status belum terkonfirmasi; sistem akan mengecek ulang ke Haybi.';
                 saveDB(db);
-                if (['SUKSES', 'GAGAL'].includes(String(trx.status || '').toUpperCase())) await sendFinalTransactionEmail(trx);
             }
             return res.status(200).send('OK');
         }
