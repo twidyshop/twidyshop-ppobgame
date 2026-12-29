@@ -670,8 +670,9 @@
             <div class="p-5 overflow-y-auto flex-1 space-y-3" id="cartItemsContainer"></div>
             <div class="p-5 border-t border-borderDim bg-bgInput rounded-b-2xl space-y-4">
                 <div class="space-y-2">
-                    <label class="block text-xs font-bold text-textMuted uppercase">Email Penerima Akses</label>
-                    <input type="text" id="cartEmail" placeholder="nama@email.com" class="w-full bg-bgCard p-3 rounded-lg border border-borderDim text-sm text-white outline-none focus:border-blue-500" />
+                    <label class="block text-xs font-bold text-textMuted uppercase">Email untuk invoice & akses produk <span class="text-red-400">*</span></label>
+                    <input type="email" id="cartEmail" required maxlength="160" autocomplete="email" placeholder="nama@email.com" class="w-full bg-bgCard p-3 rounded-lg border border-borderDim text-sm text-white outline-none focus:border-blue-500" />
+                    <p class="text-[10px] text-textMuted">Satu email berisi bukti transaksi dan link produk setelah pembayaran berhasil.</p>
                 </div>
                 <div class="flex justify-between items-center mb-1">
                     <span class="text-sm text-textMuted">Total Pembayaran:</span>
