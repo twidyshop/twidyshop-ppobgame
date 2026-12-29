@@ -395,10 +395,18 @@
                 </div>
 
                 <div class="flex gap-3">
-                    <input type="text" id="searchOrderId" placeholder="Order ID / nomor HP / nomor pelanggan / email" class="flex-1 bg-bgInput p-3 rounded-lg border border-borderDim text-xs md:text-sm text-white focus:border-blue-500 outline-none" />
-                    <button onclick="searchTransaction()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-3 rounded-lg text-xs md:text-sm transition flex items-center gap-2">
+                    <input type="text" id="searchOrderId" placeholder="Order ID atau email transaksi" class="flex-1 min-w-0 bg-bgInput p-3 rounded-lg border border-borderDim text-xs md:text-sm text-white focus:border-blue-500 outline-none" />
+                    <button id="searchTransactionButton" onclick="searchTransaction()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-3 rounded-lg text-xs md:text-sm transition flex items-center gap-2">
                         <i class="fas fa-search"></i> Cari
                     </button>
+                </div>
+                <div id="transactionOtpPanel" class="hidden rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-3">
+                    <p id="transactionOtpMessage" class="text-xs text-textMuted">Masukkan kode 6 digit yang dikirim ke email transaksi. Kode berlaku 10 menit.</p>
+                    <div class="flex gap-2">
+                        <input id="transactionOtpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Kode OTP 6 digit" class="min-w-0 flex-1 bg-bgInput p-3 rounded-lg border border-borderDim text-sm text-white tracking-widest text-center" />
+                        <button type="button" onclick="searchTransaction()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-3 rounded-lg text-xs">Verifikasi</button>
+                    </div>
+                    <button type="button" onclick="requestTransactionOtp(true)" class="text-xs text-blue-400 hover:text-blue-300">Kirim ulang kode</button>
                 </div>
 
                 <div class="w-full">
@@ -2330,53 +2338,95 @@
             window.open(`https://wa.me/628970108026?text=${encodeURIComponent(pesan)}`, '_blank');
         }
 
+        async function requestTransactionOtp(resend = false) {
+            const email = document.getElementById('searchOrderId').value.trim().toLowerCase();
+            const panel = document.getElementById('transactionOtpPanel');
+            const message = document.getElementById('transactionOtpMessage');
+            const button = document.getElementById('searchTransactionButton');
+            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+                message.textContent = 'Masukkan email yang digunakan saat membeli produk digital.';
+                panel.classList.remove('hidden');
+                return;
+            }
+            button.disabled = true;
+            try {
+                const response = await fetch('/api/transactions/otp/request', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Gagal meminta kode verifikasi.');
+                panel.classList.remove('hidden');
+                message.textContent = data.message || 'Jika email cocok dengan transaksi, kode verifikasi akan dikirim. Periksa kotak masuk dan folder spam.';
+                document.getElementById('transactionOtpCode').focus();
+                button.innerHTML = '<i class="fas fa-search"></i> Verifikasi OTP';
+            } catch (error) {
+                panel.classList.remove('hidden');
+                message.textContent = error.message || 'Gagal meminta kode. Silakan coba lagi.';
+            } finally {
+                button.disabled = false;
+            }
+        }
+
         async function searchTransaction() {
             const query = document.getElementById('searchOrderId').value.trim();
             const tbody = document.getElementById('transactionResultBody');
+            const otpPanel = document.getElementById('transactionOtpPanel');
+            const otpCode = document.getElementById('transactionOtpCode');
+            const searchButton = document.getElementById('searchTransactionButton');
+            const isOrderId = /^TW-\\d+-[a-f0-9]{16}$/i.test(query);
+            const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(query);
 
-            const isOrderId = /^TW-\d+-[a-f0-9]{16}$/i.test(query);
-            const isIdentifier = query.length >= 5 && query.length <= 100 && !/[<>]/.test(query);
-            if (!isOrderId && !isIdentifier) {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-yellow-400">Masukkan Order ID lengkap, nomor HP/nomor pelanggan, atau email yang digunakan saat transaksi.</td></tr>';
-                return;
-            }
-
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-textMuted"><i class="fas fa-spinner fa-spin"></i> Mencari transaksi...</td></tr>';
-
-            try {
-                const lookupParam = isOrderId ? 'orderId' : 'identifier';
-                const res = await fetch('/api/transactions?' + lookupParam + '=' + encodeURIComponent(query), {
-                    method: 'GET',
-                    headers: { 'Accept': 'application/json' },
-                    cache: 'no-store'
-                });
-
-                let data;
-                try {
-                    data = await res.json();
-                } catch (_) {
-                    throw new Error('Server mengirim respons yang bukan JSON. Periksa layanan backend/API.');
-                }
-
-                if (res.status === 404) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-400">Transaksi tidak ditemukan. Periksa kembali Order ID atau nomor tujuan.</td></tr>';
+            if (!isOrderId) {
+                if (!isEmail) {
+                    otpPanel.classList.add('hidden');
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-yellow-400">Untuk mencari dengan email, masukkan email transaksi dan verifikasi OTP. Jika transaksi menggunakan nomor HP, silakan hubungi CS TwidyShop.</td></tr>';
                     return;
                 }
-                if (!res.ok) {
-                    throw new Error(data?.message || ('Permintaan gagal (HTTP ' + res.status + ').'));
+                if (!otpPanel.classList.contains('hidden') && otpCode.value.trim()) {
+                    // Lanjut ke proses verifikasi di bawah.
+                } else {
+                    await requestTransactionOtp();
+                    return;
                 }
+            } else {
+                otpPanel.classList.add('hidden');
+                otpCode.value = '';
+                searchButton.innerHTML = '<i class="fas fa-search"></i> Cari';
+            }
 
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-textMuted"><i class="fas fa-spinner fa-spin"></i> Memverifikasi dan mencari transaksi...</td></tr>';
+            try {
+                let res;
+                let data;
+                if (isOrderId) {
+                    res = await fetch('/api/transactions?orderId=' + encodeURIComponent(query), {
+                        headers: { 'Accept': 'application/json' }, cache: 'no-store'
+                    });
+                    data = await res.json();
+                } else {
+                    res = await fetch('/api/transactions/otp/verify', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ email: query, code: otpCode.value.trim() })
+                    });
+                    data = await res.json();
+                }
+                if (res.status === 404) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-400">Transaksi tidak ditemukan. Periksa kembali Order ID.</td></tr>';
+                    return;
+                }
+                if (!res.ok) throw new Error(data?.message || ('Permintaan gagal (HTTP ' + res.status + ').'));
                 const filtered = Array.isArray(data)
                     ? data.filter(t => isOrderId
                         ? String(t?.order_id || '').toLowerCase() === query.toLowerCase()
                         : String(t?.target_id || '').trim().toLowerCase() === query.toLowerCase())
                     : [];
-
                 if (filtered.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-400">Transaksi tidak ditemukan. Periksa kembali Order ID.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-400">Belum ada transaksi yang cocok dengan email tersebut.</td></tr>';
                     return;
                 }
-
                 tbody.innerHTML = filtered.map(t => {
                     const orderId = String(t.order_id || '-');
                     const targetId = String(t.target_id || '-');
@@ -2385,15 +2435,10 @@
                     const status = String(t.status || 'DIPROSES');
                     const rawSn = String(t.sn || '-');
                     const dateValue = t.created_at ? new Date(t.created_at) : null;
-                    const dateStr = dateValue && !Number.isNaN(dateValue.getTime())
-                        ? dateValue.toLocaleString('id-ID')
-                        : '-';
-
+                    const dateStr = dateValue && !Number.isNaN(dateValue.getTime()) ? dateValue.toLocaleString('id-ID') : '-';
                     let badgeColor = 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20';
                     if (status === 'SUKSES') badgeColor = 'bg-green-500/10 text-green-400 border-green-500/20';
-                    if (status === 'GAGAL') badgeColor = 'bg-red-500/10 text-red-400 border-red-500/20';
-
-                    // Escape data sebelum dimasukkan ke HTML; data transaksi tidak dipercaya sebagai markup.
+                    if (status === 'GAGAL' || status === 'EXPIRED') badgeColor = 'bg-red-500/10 text-red-400 border-red-500/20';
                     const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({
                         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
                     })[ch]);
@@ -2402,9 +2447,8 @@
                     const escapedProductName = escapeHtml(productName);
                     const escapedStatus = escapeHtml(status);
                     const escapedSn = escapeHtml(rawSn);
-                    const snDisplay = escapedSn.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline">Buka Link</a>');
+                    const snDisplay = escapedSn.replace(/(https?:\\/\\/[^\\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline">Buka Link</a>');
                     const safeAmount = amount.toLocaleString('id-ID');
-
                     return `
                         <tr class="hidden md:table-row border-b border-borderDim">
                             <td class="p-3 font-mono break-all"><div>${escapedOrderId}</div><div class="text-[10px] text-textMuted">${dateStr}</div></td>
@@ -2413,42 +2457,29 @@
                             <td class="p-3 font-bold text-blue-400 whitespace-nowrap">Rp ${safeAmount}</td>
                             <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap ${badgeColor}">${escapedStatus}</span></td>
                             <td class="p-3 font-mono text-xs text-green-300 font-bold leading-relaxed whitespace-pre-wrap break-all min-w-[150px]">${snDisplay}</td>
-                            <td class="p-3 text-center min-w-[100px]">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    <button onclick="openReceiptModal('${escapedOrderId}', '${escapeHtml(dateStr)}', '${escapedProductName}', '${escapedTargetId}', '${safeAmount}', '${escapedSn}')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Lihat Struk"><i class="fas fa-print"></i></button>
-                                    <button onclick="hubungiCS('${escapedOrderId}')" class="bg-green-600/20 text-green-400 hover:bg-green-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Bantuan Admin"><i class="fab fa-whatsapp"></i></button>
-                                </div>
-                            </td>
+                            <td class="p-3 text-center min-w-[100px]"><div class="flex items-center justify-center gap-1.5">
+                                <button onclick="openReceiptModal('${escapedOrderId}', '${escapeHtml(dateStr)}', '${escapedProductName}', '${escapedTargetId}', '${safeAmount}', '${escapedSn}')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Lihat Struk"><i class="fas fa-print"></i></button>
+                                <button onclick="hubungiCS('${escapedOrderId}')" class="bg-green-600/20 text-green-400 hover:bg-green-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Bantuan Admin"><i class="fab fa-whatsapp"></i></button>
+                            </div></td>
                         </tr>
-                        <tr class="md:hidden block border-b border-borderDim p-4 space-y-3">
-                            <td colspan="7" class="block w-full p-0">
-                                <div class="bg-bgInput rounded-xl p-4 border border-borderDim space-y-3">
-                                    <div class="flex justify-between items-start border-b border-borderDim pb-2 gap-2">
-                                        <div class="flex-1 min-w-0"><div class="font-mono font-bold text-white text-xs break-all">${escapedOrderId}</div><div class="text-[10px] text-textMuted">${dateStr}</div></div>
-                                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ${badgeColor}">${escapedStatus}</span>
-                                    </div>
-                                    <div class="space-y-1 text-xs">
-                                        <div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Tujuan:</span><span class="font-medium text-white break-all text-right">${escapedTargetId}</span></div>
-                                        <div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Produk:</span><span class="font-medium text-white break-words text-right">${escapedProductName}</span></div>
-                                        <div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Total:</span><span class="font-bold text-blue-400 shrink-0">Rp ${safeAmount}</span></div>
-                                    </div>
-                                    <div class="bg-bgCard p-2.5 rounded-lg border border-borderDim font-mono text-xs text-green-300 font-bold leading-relaxed whitespace-pre-wrap break-all"><div class="text-[10px] text-textMuted uppercase mb-1">SN / Link Download:</div>${snDisplay}</div>
-                                    <div class="flex gap-2 pt-1">
-                                        <button onclick="openReceiptModal('${escapedOrderId}', '${escapeHtml(dateStr)}', '${escapedProductName}', '${escapedTargetId}', '${safeAmount}', '${escapedSn}')" class="flex-1 bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white py-2 rounded-lg transition text-xs font-bold flex items-center justify-center gap-1.5"><i class="fas fa-print"></i> Cek Struk</button>
-                                        <button onclick="hubungiCS('${escapedOrderId}')" class="flex-1 bg-green-600/20 text-green-400 hover:bg-green-600 hover:text-white py-2 rounded-lg transition text-xs font-bold flex items-center justify-center gap-1.5"><i class="fab fa-whatsapp"></i> Bantuan CS</button>
-                                    </div>
-                                </div>
-                            </td>
-                        </tr>
-                    `;
+                        <tr class="md:hidden block border-b border-borderDim p-4 space-y-3"><td colspan="7" class="block w-full p-0">
+                            <div class="bg-bgInput rounded-xl p-4 border border-borderDim space-y-3">
+                                <div class="flex justify-between items-start border-b border-borderDim pb-2 gap-2"><div class="flex-1 min-w-0"><div class="font-mono font-bold text-white text-xs break-all">${escapedOrderId}</div><div class="text-[10px] text-textMuted">${dateStr}</div></div><span class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ${badgeColor}">${escapedStatus}</span></div>
+                                <div class="space-y-1 text-xs"><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Tujuan:</span><span class="font-medium text-white break-all text-right">${escapedTargetId}</span></div><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Produk:</span><span class="font-medium text-white break-words text-right">${escapedProductName}</span></div><div class="flex justify-between gap-4"><span class="text-textMuted shrink-0">Total:</span><span class="font-bold text-blue-400 shrink-0">Rp ${safeAmount}</span></div></div>
+                                <div class="bg-bgCard p-2.5 rounded-lg border border-borderDim font-mono text-xs text-green-300 font-bold leading-relaxed whitespace-pre-wrap break-all"><div class="text-[10px] text-textMuted uppercase mb-1">SN / Link Download:</div>${snDisplay}</div>
+                                <div class="flex gap-2 pt-1"><button onclick="openReceiptModal('${escapedOrderId}', '${escapeHtml(dateStr)}', '${escapedProductName}', '${escapedTargetId}', '${safeAmount}', '${escapedSn}')" class="flex-1 bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white py-2 rounded-lg transition text-xs font-bold flex items-center justify-center gap-1.5"><i class="fas fa-print"></i> Cek Struk</button><button onclick="hubungiCS('${escapedOrderId}')" class="flex-1 bg-green-600/20 text-green-400 hover:bg-green-500 hover:text-white py-2 rounded-lg transition text-xs font-bold flex items-center justify-center gap-1.5"><i class="fab fa-whatsapp"></i> Bantuan CS</button></div>
+                            </div>
+                        </td></tr>`;
                 }).join('');
-            } catch (e) {
-                console.error('[Riwayat Transaksi] Gagal mencari transaksi:', e);
-                const message = String(e?.message || '');
-                const displayMessage = message.includes('Failed to fetch')
-                    ? 'Tidak bisa menghubungi API transaksi. Periksa koneksi/backend.'
-                    : (message || 'Terjadi kesalahan saat memuat data.');
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-400">' + displayMessage.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])) + '</td></tr>';
+                if (!isOrderId) {
+                    otpPanel.classList.add('hidden');
+                    otpCode.value = '';
+                    searchButton.innerHTML = '<i class="fas fa-search"></i> Cari';
+                }
+            } catch (error) {
+                console.error('[Riwayat Transaksi] Gagal mencari transaksi:', error);
+                const message = String(error?.message || 'Terjadi kesalahan saat memuat data.');
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-400">' + message.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])) + '</td></tr>';
             }
         }
 
