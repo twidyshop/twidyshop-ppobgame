@@ -390,7 +390,7 @@
                 <div class="flex justify-between items-center pb-4 border-b border-borderDim">
                     <div>
                         <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2"><i class="fas fa-receipt text-blue-500"></i> Riwayat Transaksi</h2>
-                        <p class="text-textMuted text-xs mt-1">Cari transaksi dengan Order ID, nomor HP/nomor pelanggan, atau email yang digunakan saat transaksi.</p>
+                        <p class="text-textMuted text-xs mt-1">Cari dengan Order ID. Jika lupa Order ID untuk pembelian produk digital, gunakan email transaksi dan verifikasi OTP. Untuk transaksi dengan nomor HP, hubungi CS.</p>
                     </div>
                 </div>
 
@@ -2343,7 +2343,7 @@
             const panel = document.getElementById('transactionOtpPanel');
             const message = document.getElementById('transactionOtpMessage');
             const button = document.getElementById('searchTransactionButton');
-            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
                 message.textContent = 'Masukkan email yang digunakan saat membeli produk digital.';
                 panel.classList.remove('hidden');
                 return;
@@ -2375,8 +2375,8 @@
             const otpPanel = document.getElementById('transactionOtpPanel');
             const otpCode = document.getElementById('transactionOtpCode');
             const searchButton = document.getElementById('searchTransactionButton');
-            const isOrderId = /^TW-\\d+-[a-f0-9]{16}$/i.test(query);
-            const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(query);
+            const isOrderId = /^TW-\d+-[a-f0-9]{16}$/i.test(query);
+            const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query);
 
             if (!isOrderId) {
                 if (!isEmail) {
@@ -2447,7 +2447,7 @@
                     const escapedProductName = escapeHtml(productName);
                     const escapedStatus = escapeHtml(status);
                     const escapedSn = escapeHtml(rawSn);
-                    const snDisplay = escapedSn.replace(/(https?:\\/\\/[^\\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline">Buka Link</a>');
+                    const snDisplay = escapedSn.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline">Buka Link</a>');
                     const safeAmount = amount.toLocaleString('id-ID');
                     return `
                         <tr class="hidden md:table-row border-b border-borderDim">
