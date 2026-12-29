@@ -1259,14 +1259,17 @@ app.post('/api/hotels/search', async (req, res) => {
         const hotelListResponse = await axios.get(NUITEE_SEARCH_BASE + '/data/hotels', {
             ...config, params: { countryCode, cityName, offset: 0, limit: 40, timeout: 12 }
         });
+        if (hotelListResponse.data?.error) throw new Error(hotelListResponse.data.error.message || hotelListResponse.data.error.description || 'Hotel data tidak tersedia.');
         const hotelList = Array.isArray(hotelListResponse.data?.data) ? hotelListResponse.data.data : [];
         if (!hotelList.length) return res.json({ success: true, data: [], message: 'Belum ada hotel yang cocok di tujuan tersebut.' });
         const hotelIds = hotelList.map(h => String(h.id || h.hotelId || '')).filter(Boolean).slice(0, 40);
         const occupancies = Array.from({ length: rooms }, () => ({ adults, children: [] }));
+        const sessionId = crypto.randomBytes(16).toString('hex');
         const ratesResponse = await axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
             hotelIds, occupancies, currency: 'IDR', guestNationality: 'ID',
-            checkin, checkout, timeout: 12, roomMapping: true, maxRatesPerHotel: 8
+            checkin, checkout, timeout: 12, roomMapping: true, maxRatesPerHotel: 8, sessionId
         }, config);
+        if (ratesResponse.data?.error) throw new Error(ratesResponse.data.error.message || ratesResponse.data.error.description || 'Tidak ada rate hotel yang tersedia.');
         const rateRows = Array.isArray(ratesResponse.data?.data) ? ratesResponse.data.data : [];
         const rateMap = new Map(rateRows.map(row => [String(row.hotelId), row]));
         const hotels = hotelList.map(hotel => {
@@ -1288,7 +1291,7 @@ app.post('/api/hotels/search', async (req, res) => {
                 offerCount: offers.length
             };
         }).filter(Boolean).sort((a, b) => a.minPrice - b.minPrice);
-        return res.json({ success: true, data: hotels, stay: { checkin, checkout, adults, rooms, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
+        return res.json({ success: true, data: hotels, stay: { checkin, checkout, adults, rooms, sessionId, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
         console.error('[Nuitee Hotel Search]', error.response?.status || '', detail || error.message);
@@ -1304,7 +1307,8 @@ app.post('/api/hotels/detail', async (req, res) => {
     const checkout = String(req.body?.checkout || '');
     const adults = Math.max(1, Math.min(8, Number.parseInt(req.body?.adults, 10) || 2));
     const rooms = Math.max(1, Math.min(3, Number.parseInt(req.body?.rooms, 10) || 1));
-    if (!/^[a-zA-Z0-9_-]{3,40}$/.test(hotelId) || !/^\d{4}-\d{2}-\d{2}$/.test(checkin) || !/^\d{4}-\d{2}-\d{2}$/.test(checkout) || new Date(checkout) <= new Date(checkin)) {
+    const sessionId = String(req.body?.sessionId || '');
+    if (!/^[a-zA-Z0-9_-]{3,40}$/.test(hotelId) || !/^\d{4}-\d{2}-\d{2}$/.test(checkin) || !/^\d{4}-\d{2}-\d{2}$/.test(checkout) || new Date(checkout) <= new Date(checkin) || (sessionId && !/^[a-f0-9]{32}$/.test(sessionId))) {
         return res.status(400).json({ success: false, message: 'Data hotel atau tanggal tidak valid.' });
     }
     try {
@@ -1315,9 +1319,11 @@ app.post('/api/hotels/detail', async (req, res) => {
                 hotelIds: [hotelId],
                 occupancies: Array.from({ length: rooms }, () => ({ adults, children: [] })),
                 currency: 'IDR', guestNationality: 'ID', checkin, checkout,
-                timeout: 12, roomMapping: true, maxRatesPerHotel: 20
+                timeout: 12, roomMapping: true, maxRatesPerHotel: 20,
+                ...(sessionId ? { sessionId } : {})
             }, config)
         ]);
+        if (ratesResponse.data?.error) throw new Error(ratesResponse.data.error.message || ratesResponse.data.error.description || 'Rate hotel tidak tersedia.');
         const hotel = detailResponse.data?.data || {};
         const row = (ratesResponse.data?.data || []).find(item => String(item.hotelId) === hotelId);
         const roomTypes = Array.isArray(row?.roomTypes) ? row.roomTypes : [];
@@ -1348,9 +1354,9 @@ app.post('/api/hotels/prebook', async (req, res) => {
         return res.status(400).json({ success: false, message: 'Nama dan email pemesan harus diisi dengan benar.' });
     }
     try {
-        const response = await axios.post(NUITEE_BOOK_BASE + '/rates/prebook?timeout=60', {
+        const response = await axios.post(NUITEE_BOOK_BASE + '/rates/prebook?timeout=120', {
             offerId, usePaymentSdk: true, booker: { firstName, lastName, email }
-        }, nuiteeRequestConfig(cfg.apiKey, 70000));
+        }, nuiteeRequestConfig(cfg.apiKey, 130000));
         const data = response.data?.data || {};
         if (!data.prebookId || !data.transactionId || !data.secretKey) throw new Error('Nuitee tidak mengembalikan data sesi pembayaran lengkap.');
         const token = crypto.randomBytes(24).toString('hex');
@@ -1372,7 +1378,7 @@ app.post('/api/hotels/prebook', async (req, res) => {
         return res.json({
             success: true, orderToken: token, amount: order.amount, currency,
             environment: cfg.environment, publicKey: cfg.publicKey, secretKey: data.secretKey,
-            returnUrl: '/?hotel_payment=success&ref=' + token
+            returnUrl: '/?hotel_payment=success&ref=' + token + '&tid=' + encodeURIComponent(data.transactionId) + '&pid=' + encodeURIComponent(data.prebookId)
         });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
