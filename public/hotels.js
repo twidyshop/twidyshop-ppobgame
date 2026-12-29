@@ -121,15 +121,42 @@ async function startHotelCheckout(){
     finally{if(button){button.disabled=false;button.innerHTML='<i class="fas fa-lock mr-2"></i>Lanjut ke Pembayaran';}}
 }
 function closeHotelPayment(){document.getElementById('hotelPaymentModal').classList.add('hidden');}
+function ensureHotelConfirmationPage(){
+    let page=document.getElementById('hotelConfirmationPage');
+    if(!page){
+        page=document.createElement('main');
+        page.id='hotelConfirmationPage';
+        page.className='hidden fixed inset-0 z-[250] overflow-y-auto bg-[#080d18] text-white';
+        page.setAttribute('role','main');
+        page.setAttribute('aria-live','polite');
+        document.body.appendChild(page);
+    }
+    return page;
+}
+function showHotelConfirmationLoading(message){
+    const page=ensureHotelConfirmationPage();
+    page.classList.remove('hidden');
+    page.innerHTML='<div class="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-5 py-12 text-center"><div class="flex h-20 w-20 items-center justify-center rounded-3xl bg-amber-300/10 text-4xl text-amber-300"><i class="fas fa-circle-notch fa-spin"></i></div><h1 class="mt-6 text-2xl font-black text-white">Memproses reservasi hotel</h1><p class="mt-3 max-w-md text-sm leading-relaxed text-slate-400">'+hotelEsc(message||'Sedang meminta konfirmasi booking dari Nuitee. Mohon jangan tutup halaman ini.')+'</p><div class="mt-8 h-1.5 w-48 overflow-hidden rounded-full bg-slate-800"><div class="h-full w-1/2 animate-pulse rounded-full bg-amber-300"></div></div></div>';
+    return page;
+}
+function closeHotelConfirmation(){
+    const page=document.getElementById('hotelConfirmationPage');
+    if(page)page.classList.add('hidden');
+    const url=new URL(window.location.href);url.search='';url.hash='';
+    history.replaceState({},'',url.pathname);
+}
 function renderHotelOrder(order){
     const booking=order.booking||{},status=String(order.status||'').toUpperCase(),confirmed=status==='CONFIRMED';
     const title=confirmed?'Reservasi terkonfirmasi':status==='PENDING'||status==='PENDING_CONFIRMATION'?'Menunggu konfirmasi hotel':status==='BOOKING_CHECK_REQUIRED'?'Perlu pemeriksaan reservasi':'Pesanan sedang diproses';
-    const section=document.getElementById('hotelOrderSection');
-    ['hotelResultsSection','hotelDetailSection','hotelEmptyState'].forEach(id=>document.getElementById(id).classList.add('hidden'));section.classList.remove('hidden');
-    let html='<div class="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-borderDim bg-bgCard shadow-2xl"><div class="bg-gradient-to-r from-[#123b34] to-[#142b43] p-6 text-center"><div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full '+(confirmed?'bg-emerald-400/15 text-emerald-300':'bg-amber-300/15 text-amber-200')+' text-3xl"><i class="fas '+(confirmed?'fa-check':'fa-clock')+'"></i></div><h2 class="mt-4 text-2xl font-black text-white">'+title+'</h2><p class="mt-2 text-xs text-slate-300">'+(confirmed?'Booking hotel berhasil diproses melalui Nuitee.':'Simpan referensi ini. Status reservasi dapat diperiksa kembali.')+'</p></div><div class="space-y-4 p-5 md:p-7"><div class="flex gap-4"><img src="'+hotelEsc(order.hotel?.image||'')+'" class="h-20 w-24 rounded-xl object-cover"><div><h3 class="font-extrabold text-white">'+hotelEsc(order.hotel?.name||'Hotel')+'</h3><p class="mt-1 text-xs text-slate-400">'+hotelEsc(order.hotel?.address||'')+'</p><p class="mt-1 text-xs text-slate-400">'+hotelEsc(order.stay?.checkin||'')+' – '+hotelEsc(order.stay?.checkout||'')+'</p></div></div><div class="grid grid-cols-1 gap-3 rounded-xl border border-borderDim bg-[#0b101e] p-4 sm:grid-cols-2"><div><p class="text-[10px] text-slate-500">Kode reservasi</p><p class="mt-1 break-all font-mono text-sm font-bold text-amber-300">'+hotelEsc(booking.hotelConfirmationCode||booking.bookingId||order.token)+'</p></div><div><p class="text-[10px] text-slate-500">Total</p><p class="mt-1 font-extrabold text-white">'+hotelFormatMoney(order.amount,order.currency)+'</p></div><div><p class="text-[10px] text-slate-500">Nama pemesan</p><p class="mt-1 text-xs font-semibold text-white">'+hotelEsc((order.holder?.firstName||'')+' '+(order.holder?.lastName||''))+'</p></div><div><p class="text-[10px] text-slate-500">Status</p><p class="mt-1 text-xs font-bold '+(confirmed?'text-emerald-300':'text-amber-200')+'">'+hotelEsc(status)+'</p></div></div>';
-    if(order.errorMessage)html+='<p class="rounded-lg bg-amber-400/10 p-3 text-xs text-amber-100">'+hotelEsc(order.errorMessage)+'</p>';
-    html+='<div class="flex flex-col gap-2 sm:flex-row"><button type="button" onclick="copyHotelOrderRef(\''+hotelEsc(order.token)+'\')" class="flex-1 rounded-xl border border-borderDim px-4 py-3 text-xs font-bold text-slate-200"><i class="fas fa-copy mr-2"></i>Salin referensi</button><button type="button" onclick="checkHotelOrder(\''+hotelEsc(order.token)+'\')" class="flex-1 rounded-xl bg-amber-300 px-4 py-3 text-xs font-extrabold text-slate-950"><i class="fas fa-rotate mr-2"></i>Periksa status</button><button type="button" onclick="switchCategory(\'hotel\')" class="flex-1 rounded-xl border border-borderDim px-4 py-3 text-xs font-bold text-slate-200">Cari hotel lain</button></div></div></div>';
-    section.innerHTML=html;localStorage.setItem('twidyHotelLastOrderToken',order.token);section.scrollIntoView({behavior:'smooth',block:'start'});
+    const page=ensureHotelConfirmationPage();
+    page.classList.remove('hidden');
+    localStorage.setItem('twidyHotelLastOrderToken',order.token||'');
+    let html='<div class="mx-auto min-h-screen w-full max-w-5xl px-4 py-6 md:px-8 md:py-10"><div class="mb-6 flex items-center justify-between gap-3"><a href="/" onclick="closeHotelConfirmation();return false" class="inline-flex items-center gap-2 text-xs font-bold text-slate-300 hover:text-white"><i class="fas fa-arrow-left"></i> Kembali ke TwidyShop</a><span class="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300"><i class="fas fa-shield-check mr-1"></i> Hotel booking</span></div><div class="overflow-hidden rounded-3xl border border-slate-700 bg-[#111a2a] shadow-2xl"><div class="bg-gradient-to-r from-[#123b34] to-[#142b43] px-6 py-9 text-center md:px-10"><div class="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl '+(confirmed?'bg-emerald-400/15 text-emerald-300':'bg-amber-300/15 text-amber-200')+' text-4xl"><i class="fas '+(confirmed?'fa-check':'fa-clock')+'"></i></div><p class="mt-5 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200">Status reservasi</p><h1 class="mt-2 text-2xl font-black text-white md:text-3xl">'+title+'</h1><p class="mx-auto mt-3 max-w-lg text-xs leading-relaxed text-slate-300">'+(confirmed?'Pembayaran telah diproses dan informasi reservasi diterima dari Nuitee.':'Pesanan sedang diverifikasi. Simpan referensi ini dan periksa status secara berkala.')+'</p></div><div class="grid grid-cols-1 gap-6 p-5 md:grid-cols-[1.15fr_.85fr] md:p-8"><div class="space-y-5"><div class="flex gap-4"><img src="'+hotelEsc(order.hotel?.image||'')+'" alt="Foto '+hotelEsc(order.hotel?.name||'hotel')+'" class="h-24 w-28 shrink-0 rounded-xl bg-slate-800 object-cover md:h-28 md:w-36"><div class="min-w-0"><h2 class="text-lg font-extrabold text-white">'+hotelEsc(order.hotel?.name||'Hotel')+'</h2><p class="mt-2 text-xs leading-relaxed text-slate-400">'+hotelEsc(order.hotel?.address||'')+'</p><p class="mt-2 text-xs font-semibold text-slate-300">'+hotelEsc(order.stay?.checkin||'')+' – '+hotelEsc(order.stay?.checkout||'')+'</p></div></div><div class="rounded-2xl border border-slate-700 bg-[#0b1220] p-4"><h3 class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Detail pemesanan</h3><div class="grid grid-cols-2 gap-4"><div><p class="text-[10px] text-slate-500">Nama pemesan</p><p class="mt-1 text-xs font-semibold text-white">'+hotelEsc((order.holder?.firstName||'')+' '+(order.holder?.lastName||''))+'</p></div><div><p class="text-[10px] text-slate-500">Jumlah tamu</p><p class="mt-1 text-xs font-semibold text-white">'+hotelEsc(order.stay?.adults||1)+' orang</p></div><div><p class="text-[10px] text-slate-500">Check-in</p><p class="mt-1 text-xs font-semibold text-white">'+hotelEsc(order.stay?.checkin||'-')+'</p></div><div><p class="text-[10px] text-slate-500">Check-out</p><p class="mt-1 text-xs font-semibold text-white">'+hotelEsc(order.stay?.checkout||'-')+'</p></div></div></div></div><aside class="h-max rounded-2xl border border-slate-700 bg-[#0b1220] p-5"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Kode reservasi / Booking ID</p><p class="mt-2 break-all font-mono text-base font-black text-amber-300">'+hotelEsc(booking.hotelConfirmationCode||booking.bookingId||order.token||'-')+'</p><div class="my-4 border-t border-slate-700"></div><p class="text-[10px] text-slate-500">Total pembayaran</p><p class="mt-1 text-2xl font-black text-white">'+hotelFormatMoney(order.amount,order.currency)+'</p><div class="mt-4 rounded-xl '+(confirmed?'bg-emerald-400/10 text-emerald-200':'bg-amber-300/10 text-amber-100')+' p-3 text-xs font-bold"><i class="fas '+(confirmed?'fa-circle-check':'fa-clock')+' mr-2"></i>'+hotelEsc(status)+'</div><p class="mt-3 text-[10px] leading-relaxed text-slate-500">Simpan kode reservasi ini untuk keperluan bantuan dan pengecekan pesanan.</p></aside></div>';
+    if(order.errorMessage)html+='<div class="mx-5 mb-5 rounded-xl bg-amber-400/10 p-4 text-xs text-amber-100 md:mx-8">'+hotelEsc(order.errorMessage)+'</div>';
+    html+='<div class="flex flex-col gap-3 border-t border-slate-700 bg-[#0b1220] p-5 sm:flex-row md:px-8"><button type="button" onclick="copyHotelOrderRef(\''+hotelEsc(order.token)+'\')" class="flex-1 rounded-xl border border-slate-600 px-4 py-3 text-xs font-bold text-slate-200 hover:bg-white/5"><i class="fas fa-copy mr-2"></i>Salin kode reservasi</button><button type="button" onclick="checkHotelOrder(\''+hotelEsc(order.token)+'\')" class="flex-1 rounded-xl bg-amber-300 px-4 py-3 text-xs font-extrabold text-slate-950 hover:bg-amber-200"><i class="fas fa-rotate mr-2"></i>Periksa status</button><button type="button" onclick="closeHotelConfirmation();switchCategory(\'hotel\')" class="flex-1 rounded-xl border border-slate-600 px-4 py-3 text-xs font-bold text-slate-200 hover:bg-white/5">Cari hotel lain</button></div></div><p class="mt-5 text-center text-[10px] text-slate-500">TwidyShop · Pemesanan hotel diproses melalui Nuitee</p></div>';
+    page.innerHTML=html;
+    const oldSection=document.getElementById('hotelOrderSection');if(oldSection)oldSection.classList.add('hidden');
+    window.scrollTo({top:0,behavior:'instant'});
 }
 async function checkHotelOrder(token){
     try{const response=await fetch('/api/hotels/order/'+encodeURIComponent(token));const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'Status pesanan tidak dapat dimuat.');renderHotelOrder(data.order);}
@@ -140,12 +167,22 @@ function copyHotelOrderRef(token){
     else prompt('Salin referensi pesanan ini:',token);
 }
 async function handleHotelPaymentReturn(){
-    const params=new URLSearchParams(window.location.search);if(params.get('hotel_payment')!=='success')return;
-    const token=params.get('ref')||'';history.replaceState({},'','/');switchCategory('hotel');
-    const section=document.getElementById('hotelOrderSection');section.classList.remove('hidden');section.innerHTML='<div class="rounded-2xl border border-borderDim bg-bgCard p-10 text-center"><i class="fas fa-circle-notch fa-spin text-3xl text-amber-300"></i><h2 class="mt-4 text-lg font-extrabold text-white">Memfinalisasi reservasi hotel...</h2><p class="mt-2 text-xs text-slate-400">Meminta konfirmasi booking dari Nuitee.</p></div>';
-    if(!/^[a-f0-9]{48}$/.test(token)){section.innerHTML='<div class="rounded-xl bg-red-500/10 p-5 text-sm text-red-200">Referensi pembayaran tidak valid. Hubungi bantuan TwidyShop.</div>';return;}
-    try{const response=await fetch('/api/hotels/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderToken:token})});const data=await response.json();if(data.order)renderHotelOrder(data.order);else throw new Error(data.message||'Konfirmasi booking belum berhasil.');}
-    catch(e){section.innerHTML='<div class="rounded-xl border border-amber-300/30 bg-bgCard p-6 text-sm text-amber-100"><h3 class="font-bold">Pembayaran kembali ke TwidyShop</h3><p class="mt-2 text-xs leading-relaxed">'+hotelEsc(e.message)+'</p><button type="button" onclick="checkHotelOrder(\''+hotelEsc(token)+'\')" class="mt-4 rounded-lg bg-amber-300 px-4 py-2 text-xs font-bold text-slate-950">Periksa status pesanan</button></div>';}
+    const params=new URLSearchParams(window.location.search);
+    if(params.get('hotel_payment')!=='success')return;
+    const token=params.get('ref')||'';
+    const page=showHotelConfirmationLoading('Pembayaran berhasil kembali dari Nuitee. Kami sedang menyelesaikan reservasi hotelmu. Mohon tunggu beberapa saat.');
+    if(!/^[a-f0-9]{48}$/.test(token)){
+        page.innerHTML='<div class="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-5 text-center"><i class="fas fa-triangle-exclamation text-4xl text-amber-300"></i><h1 class="mt-5 text-2xl font-black text-white">Referensi pembayaran tidak valid</h1><p class="mt-3 text-sm text-slate-400">Silakan hubungi bantuan TwidyShop agar transaksi dapat diperiksa.</p><button onclick="closeHotelConfirmation()" class="mt-6 rounded-xl bg-amber-300 px-5 py-3 text-sm font-bold text-slate-950">Kembali ke TwidyShop</button></div>';
+        return;
+    }
+    try{
+        const response=await fetch('/api/hotels/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderToken:token})});
+        const data=await response.json();
+        if(data.order){renderHotelOrder(data.order);return;}
+        throw new Error(data.message||'Konfirmasi booking belum berhasil.');
+    }catch(e){
+        page.innerHTML='<div class="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-5 text-center"><i class="fas fa-circle-exclamation text-4xl text-amber-300"></i><h1 class="mt-5 text-2xl font-black text-white">Pembayaran sedang diverifikasi</h1><p class="mt-3 text-sm leading-relaxed text-slate-400">'+hotelEsc(e.message||'Reservasi belum dapat dikonfirmasi otomatis.')+'</p><button type="button" onclick="checkHotelOrder(\''+hotelEsc(token)+'\')" class="mt-6 rounded-xl bg-amber-300 px-5 py-3 text-sm font-extrabold text-slate-950">Coba periksa status lagi</button><button type="button" onclick="closeHotelConfirmation()" class="mt-3 rounded-xl border border-slate-600 px-5 py-3 text-xs font-bold text-slate-200">Kembali ke TwidyShop</button></div>';
+    }
 }
 window.addEventListener('DOMContentLoaded',function(){
     initializeHotelDates();
