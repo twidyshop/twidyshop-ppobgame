@@ -4,6 +4,7 @@ let currentHotelStay = null;
 let currentHotelDetails = null;
 let selectedHotelRate = null;
 let currentHotelOrderForVoucher = null;
+let hotelOccupancies = [{adults:2,children:[]}];
 
 function hotelEsc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19,37 +20,19 @@ function hotelDatePlus(days, base) {
     d.setDate(d.getDate()+days);
     return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-function initializeHotelDates() {
-    const ci=document.getElementById('hotelCheckin'), co=document.getElementById('hotelCheckout');
-    if(!ci||!co)return;
-    ci.min=hotelDatePlus(0); co.min=hotelDatePlus(1);
-    if(!ci.value||ci.value<ci.min)ci.value=hotelDatePlus(1);
-    if(!co.value||co.value<=ci.value)co.value=hotelDatePlus(2);
-    ci.onchange=function(){co.min=hotelDatePlus(1,ci.value);if(co.value<=ci.value)co.value=co.min;};
-}
+function initializeHotelDates(){const ci=document.getElementById('hotelCheckin'),co=document.getElementById('hotelCheckout');if(!ci||!co)return;ci.min=hotelDatePlus(0);co.min=hotelDatePlus(1);if(!ci.value||ci.value<ci.min)ci.value=hotelDatePlus(1);if(!co.value||co.value<=ci.value)co.value=hotelDatePlus(2);ci.onchange=function(){co.min=hotelDatePlus(1,ci.value);if(co.value<=ci.value)co.value=co.min;};renderHotelOccupancies();}
+function hotelOccupancySummary(){return hotelOccupancies.reduce((n,r)=>n+r.adults+r.children.length,0)+' tamu · '+hotelOccupancies.length+' kamar';}
+function renderHotelOccupancies(){const sum=document.getElementById('hotelGuestRoomSummary'),panel=document.getElementById('hotelGuestRoomPanel');if(sum)sum.textContent=hotelOccupancySummary();if(!panel)return;panel.innerHTML=hotelOccupancies.map((r,i)=>'<div class="rounded-xl border border-slate-700 p-3"><div class="mb-2 flex justify-between"><b class="text-xs text-white">Kamar '+(i+1)+'</b>'+(hotelOccupancies.length>1?'<button type="button" onclick="removeHotelOccupancy('+i+')" class="text-[10px] text-rose-300">Hapus</button>':'')+'</div><div class="grid grid-cols-2 gap-3"><div class="text-[10px] text-slate-400">Dewasa<div class="mt-1 flex justify-between rounded-lg border border-slate-600 p-2"><button type="button" onclick="changeHotelOccupancy('+i+',\'adults\',-1)">−</button><b class="text-white">'+r.adults+'</b><button type="button" onclick="changeHotelOccupancy('+i+',\'adults\',1)">+</button></div></div><div class="text-[10px] text-slate-400">Anak<div class="mt-1 flex justify-between rounded-lg border border-slate-600 p-2"><button type="button" onclick="changeHotelOccupancy('+i+',\'children\',-1)">−</button><b class="text-white">'+r.children.length+'</b><button type="button" onclick="changeHotelOccupancy('+i+',\'children\',1)">+</button></div></div></div>'+(r.children.length?'<div class="mt-2 grid grid-cols-2 gap-2">'+r.children.map((age,j)=>'<label class="text-[10px] text-slate-400">Usia anak '+(j+1)+'<select onchange="setHotelChildAge('+i+','+j+',this.value)" class="mt-1 w-full rounded-lg border border-slate-600 bg-[#0b1424] p-2 text-white">'+Array.from({length:18},(_,a)=>'<option value="'+a+'" '+(a===age?'selected':'')+'>'+a+' tahun</option>').join('')+'</select></label>').join('')+'</div>':'')+'</div>').join('')+'<button type="button" onclick="addHotelOccupancy()" '+(hotelOccupancies.length>=3?'disabled':'')+' class="mt-2 w-full rounded-lg border border-amber-300/40 py-2 text-xs font-bold text-amber-200 disabled:opacity-40">+ Tambah kamar</button>';}
+function toggleHotelOccupancyPanel(){document.getElementById('hotelGuestRoomPanel')?.classList.toggle('hidden');}
+function changeHotelOccupancy(i,t,d){const r=hotelOccupancies[i];if(!r)return;if(t==='adults')r.adults=Math.max(1,Math.min(8,r.adults+d));else if(d>0&&r.children.length<4)r.children.push(5);else if(d<0)r.children.pop();renderHotelOccupancies();}
+function setHotelChildAge(i,j,v){if(hotelOccupancies[i]?.children[j]!==undefined)hotelOccupancies[i].children[j]=Number(v)||0;}
+function addHotelOccupancy(){if(hotelOccupancies.length<3){hotelOccupancies.push({adults:2,children:[]});renderHotelOccupancies();}}
+function removeHotelOccupancy(i){if(hotelOccupancies.length>1){hotelOccupancies.splice(i,1);renderHotelOccupancies();}}
 function hotelSetLoading(loading) {
     const b=document.getElementById('hotelSearchButton');
     if(b){b.disabled=loading;b.innerHTML=loading?'<i class="fas fa-circle-notch fa-spin"></i> Mencari...':'<i class="fas fa-search"></i> Cari Hotel';}
 }
-async function searchHotels() {
-    const city=document.getElementById('hotelCity').value.trim();
-    const checkin=document.getElementById('hotelCheckin').value;
-    const checkout=document.getElementById('hotelCheckout').value;
-    if(!city||!checkin||!checkout||checkout<=checkin)return alert('Pilih tujuan dan tanggal menginap yang benar.');
-    currentHotelStay={cityName:city,countryCode:document.getElementById('hotelCountry').value,checkin,checkout,adults:Number(document.getElementById('hotelAdults').value||2),rooms:1};
-    ['hotelDetailSection','hotelOrderSection','hotelResultsSection'].forEach(id=>document.getElementById(id).classList.add('hidden'));
-    document.getElementById('hotelEmptyState').classList.add('hidden');
-    document.getElementById('hotelSearchState').classList.remove('hidden');hotelSetLoading(true);
-    try{
-        const response=await fetch('/api/hotels/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(currentHotelStay)});
-        const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Pencarian hotel gagal.');
-        hotelSearchResults=Array.isArray(result.data)?result.data:[];currentHotelStay=result.stay||currentHotelStay;
-        document.getElementById('hotelResultsTitle').textContent='Hotel di '+city;
-        document.getElementById('hotelResultsMeta').textContent=(currentHotelStay.nights||1)+' malam · '+currentHotelStay.adults+' tamu · '+checkin+' – '+checkout;
-        document.getElementById('hotelResultsSection').classList.remove('hidden');renderHotelResults();
-    }catch(e){alert(e.message||'Terjadi kesalahan saat mencari hotel.');document.getElementById('hotelEmptyState').classList.remove('hidden');}
-    finally{document.getElementById('hotelSearchState').classList.add('hidden');hotelSetLoading(false);}
-}
+async function searchHotels(){const city=document.getElementById('hotelCity').value.trim(),checkin=document.getElementById('hotelCheckin').value,checkout=document.getElementById('hotelCheckout').value;if(!city||!checkin||!checkout||checkout<=checkin)return alert('Pilih tujuan dan tanggal menginap yang benar.');currentHotelStay={cityName:city,countryCode:document.getElementById('hotelCountry').value,checkin,checkout,occupancies:hotelOccupancies.map(r=>({adults:r.adults,children:r.children.slice()})),rooms:hotelOccupancies.length,adults:hotelOccupancies.reduce((n,r)=>n+r.adults,0)};document.getElementById('hotelGuestRoomPanel')?.classList.add('hidden');['hotelDetailSection','hotelOrderSection','hotelResultsSection'].forEach(id=>document.getElementById(id).classList.add('hidden'));document.getElementById('hotelEmptyState').classList.add('hidden');document.getElementById('hotelSearchState').classList.remove('hidden');hotelSetLoading(true);try{const response=await fetch('/api/hotels/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(currentHotelStay)});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Pencarian hotel gagal.');hotelSearchResults=Array.isArray(result.data)?result.data:[];currentHotelStay=result.stay||currentHotelStay;document.getElementById('hotelResultsTitle').textContent='Hotel di '+city;document.getElementById('hotelResultsMeta').textContent=(currentHotelStay.nights||1)+' malam · '+hotelOccupancySummary()+' · '+checkin+' – '+checkout;document.getElementById('hotelResultsSection').classList.remove('hidden');renderHotelResults();}catch(e){alert(e.message||'Pencarian hotel gagal.');document.getElementById('hotelEmptyState').classList.remove('hidden');}finally{document.getElementById('hotelSearchState').classList.add('hidden');hotelSetLoading(false);}}
 function renderHotelResults() {
     const grid=document.getElementById('hotelResultsGrid');if(!grid)return;
     const stars=Number(document.getElementById('hotelStarFilter').value||0),sort=document.getElementById('hotelSort').value;
@@ -71,7 +54,7 @@ async function openHotelDetails(hotelId) {
     if(!currentHotelStay)return;
     document.getElementById('hotelResultsSection').classList.add('hidden');document.getElementById('hotelSearchState').classList.remove('hidden');
     try{
-        const response=await fetch('/api/hotels/detail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hotelId,checkin:currentHotelStay.checkin,checkout:currentHotelStay.checkout,adults:currentHotelStay.adults,rooms:1,sessionId:currentHotelStay.sessionId})});
+        const response=await fetch('/api/hotels/detail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hotelId,checkin:currentHotelStay.checkin,checkout:currentHotelStay.checkout,occupancies:currentHotelStay.occupancies,sessionId:currentHotelStay.sessionId})});
         const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Detail hotel gagal dimuat.');
         currentHotelDetails=result.data;selectedHotelRate=null;renderHotelDetails();
         document.getElementById('hotelDetailSection').classList.remove('hidden');document.getElementById('hotelDetailSection').scrollIntoView({behavior:'smooth',block:'start'});
@@ -111,9 +94,9 @@ async function startHotelCheckout(){
     if(!firstName||!lastName||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return alert('Lengkapi nama depan, nama belakang, dan email aktif.');
     const button=document.querySelector('#hotelGuestForm button[onclick="startHotelCheckout()"]');if(button){button.disabled=true;button.textContent='Memeriksa harga & ketersediaan...';}
     try{
-        const response=await fetch('/api/hotels/prebook',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:selectedHotelRate.offerId,holder:{firstName,lastName,email},hotel:{id:currentHotelDetails.id,name:currentHotelDetails.name,image:currentHotelDetails.main_photo||currentHotelDetails.hotelImages?.[0]?.url||'',address:currentHotelDetails.address||''},stay:currentHotelStay,room:{name:selectedHotelRate.name,boardName:selectedHotelRate.boardName,refundableTag:selectedHotelRate.cancellationPolicies?.refundableTag||''}})});
+        const response=await fetch('/api/hotels/prebook',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:selectedHotelRate.offerId,holder:{firstName,lastName,email},hotel:{id:currentHotelDetails.id,name:currentHotelDetails.name,image:currentHotelDetails.main_photo||currentHotelDetails.hotelImages?.[0]?.url||'',address:currentHotelDetails.address||''},stay:currentHotelStay,room:{name:selectedHotelRate.name,boardName:selectedHotelRate.boardName,refundableTag:selectedHotelRate.cancellationPolicies?.refundableTag||'',rooms:(selectedHotelRate.rates||[]).map((rate,index)=>({name:rate.name||'Kamar',boardName:rate.boardName||'',refundableTag:rate.cancellationPolicies?.refundableTag||'',adults:currentHotelStay.occupancies[index]?.adults||2,children:currentHotelStay.occupancies[index]?.children||[]}))}})});
         const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'Gagal membuat sesi pembayaran.');
-        document.getElementById('hotelPaymentSummary').innerHTML='<div class="flex justify-between gap-3"><span class="text-slate-400">Hotel</span><strong class="text-right text-white">'+hotelEsc(currentHotelDetails.name)+'</strong></div><div class="mt-2 flex justify-between gap-3"><span class="text-slate-400">Kamar</span><strong class="text-right text-white">'+hotelEsc(selectedHotelRate.name)+'</strong></div><div class="mt-2 flex justify-between gap-3"><span class="text-slate-400">Total</span><strong class="text-right text-xl text-amber-300">'+hotelFormatMoney(data.amount,data.currency)+'</strong></div><p class="mt-2 text-[10px] text-slate-500">Harga dikonfirmasi ulang oleh Nuitee. Tidak ada markup tambahan dari TwidyShop.</p>';
+        document.getElementById('hotelPaymentSummary').innerHTML='<div class="flex justify-between gap-3"><span class="text-slate-400">Hotel</span><strong class="text-right text-white">'+hotelEsc(currentHotelDetails.name)+'</strong></div><div class="mt-2 flex justify-between gap-3"><span class="text-slate-400">Kamar</span><strong class="text-right text-white">'+hotelEsc((selectedHotelRate.rates?.length||1)+' kamar · '+selectedHotelRate.name)+'</strong></div><div class="mt-2 flex justify-between gap-3"><span class="text-slate-400">Total</span><strong class="text-right text-xl text-amber-300">'+hotelFormatMoney(data.amount,data.currency)+'</strong></div><p class="mt-2 text-[10px] text-slate-500">Harga dikonfirmasi ulang oleh Nuitee. Tidak ada markup tambahan dari TwidyShop.</p>';
         document.getElementById('hotelPaymentModal').classList.remove('hidden');document.getElementById('hotelPaymentElement').innerHTML='<div class="py-12 text-center text-sm text-slate-500"><i class="fas fa-circle-notch fa-spin mr-2"></i>Menyiapkan formulir pembayaran aman...</div>';
         await loadNuiteePaymentSdk();document.getElementById('hotelPaymentElement').innerHTML='';
         const config={publicKey:data.publicKey,secretKey:data.secretKey,returnUrl:window.location.origin+data.returnUrl,targetElement:'#hotelPaymentElement',appearance:{theme:'flat'},options:{business:{name:'TwidyShop Hotel'}}};
@@ -188,12 +171,13 @@ function showHotelVoucher(){
  const invoiceDate=created&&!Number.isNaN(created.getTime())?created.toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'}):'-';
  const rows=[
   ['Nama tamu utama',(g.firstName||'')+' '+(g.lastName||'')],
-  ['Jumlah tamu',(s.adults||1)+' orang'],
+  ['Jumlah tamu',((s.occupancies||[]).reduce((n,x)=>n+(Number(x.adults)||0)+(Array.isArray(x.children)?x.children.length:0),0)||s.adults||1)+' orang'],
   ['Jumlah kamar',(s.rooms||1)+' kamar'],
   ['Check-in',s.checkin||'-'],
   ['Check-out',s.checkout||'-'],
   ['Durasi menginap',nights+' malam'],
   ['Tipe kamar',r.name||'Tidak tersedia'],
+  ['Detail kamar',(r.rooms||[]).map((x,i)=>'Kamar '+(i+1)+': '+(x.name||'Kamar')+' ('+(x.adults||1)+' dewasa'+(x.children?.length?' + '+x.children.length+' anak':'')+')').join(' · ')||'Detail kamar tersedia saat pemesanan'],
   ['Paket kamar',r.boardName||'Tidak tersedia'],
   ['Kebijakan pembatalan',policy],
   ['Booking ID Nuitee',b.bookingId||'-']
@@ -252,22 +236,7 @@ async function saveHotelVoucherPdf(){
  }catch(e){console.error('Hotel voucher PDF:',e);alert(e.message||'PDF gagal dibuat. Jika foto hotel tidak muncul, coba muat ulang voucher.');}
  finally{if(button){button.disabled=false;button.innerHTML='<i class="fas fa-file-pdf" style="margin-right:8px"></i>Simpan PDF';}}
 }
-async function shareHotelVoucherImage(){
- const button=document.querySelector('#hotelVoucherOverlay button[onclick="shareHotelVoucherImage()"]');
- if(button){button.disabled=true;button.textContent='Menyiapkan gambar...';}
- try{
-  const canvas=await captureHotelVoucherCanvas();
-  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Gagal membuat gambar voucher.')),'image/png'));
-  const file=new File([blob],hotelVoucherFileName('png'),{type:'image/png'});
-  if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
-   await navigator.share({files:[file],title:'Invoice Hotel TwidyShop',text:'Invoice hotel TwidyShop - PAID.'});
-  }else{
-   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=hotelVoucherFileName('png');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-   alert('Gambar invoice berhasil diunduh. Kamu bisa membagikannya dari galeri.');
-  }
- }catch(e){if(e.name!=='AbortError'){console.error('Share hotel voucher:',e);alert(e.message||'Gambar voucher gagal dibagikan.');}}
- finally{if(button){button.disabled=false;button.innerHTML='<i class="fas fa-share-nodes" style="margin-right:8px"></i>Bagikan Gambar';}}
-}
+async function shareHotelVoucherImage(){const button=document.querySelector('#hotelVoucherOverlay button[onclick="shareHotelVoucherImage()"]');if(button){button.disabled=true;button.textContent='Menyiapkan gambar...';}try{const canvas=await captureHotelVoucherCanvas(),blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Gagal membuat PNG invoice.')),'image/png')),file=new File([blob],hotelVoucherFileName('png'),{type:'image/png'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Invoice Hotel TwidyShop',text:'Invoice hotel TwidyShop - PAID.'});return;}catch(e){if(e.name==='AbortError')return;console.warn('Share gagal, fallback unduhan:',e);}}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=hotelVoucherFileName('png');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);alert('PNG invoice diunduh. Silakan bagikan dari folder Download atau galeri.');}catch(e){console.error('Share invoice:',e);alert(e.message||'Gambar invoice gagal dibuat.');}finally{if(button){button.disabled=false;button.innerHTML='<i class="fas fa-share-nodes" style="margin-right:8px"></i>Bagikan Gambar';}}}
 async function handleHotelPaymentReturn(){
     const params=new URLSearchParams(window.location.search);
     if(params.get('hotel_payment')!=='success')return;
