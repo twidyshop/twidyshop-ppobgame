@@ -174,7 +174,7 @@ function checkoutAbuseGuard(req, res, next) {
         .map(Number).filter(ts => Number.isFinite(ts) && ts > now - windowMs);
     attempts.push(now);
     const recentMinute = attempts.filter(ts => ts > now - shortWindowMs).length;
-    if (attempts.length >= 8) {
+    if (attempts.length >= 10) {
         record.attempts = attempts;
         record.blockedUntil = now + blockMs;
         records[key] = record;
