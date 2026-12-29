@@ -126,7 +126,8 @@ function ensureHotelConfirmationPage(){
     if(!page){
         page=document.createElement('main');
         page.id='hotelConfirmationPage';
-        page.className='hidden fixed inset-0 z-[250] overflow-y-auto bg-[#080d18] text-white';
+        page.className='hidden';
+        page.style.cssText='position:fixed;inset:0;z-index:250;overflow-y:auto;background:#080d18;color:#fff;';
         page.setAttribute('role','main');
         page.setAttribute('aria-live','polite');
         document.body.appendChild(page);
@@ -142,6 +143,7 @@ function showHotelConfirmationLoading(message){
 function closeHotelConfirmation(){
     const page=document.getElementById('hotelConfirmationPage');
     if(page)page.classList.add('hidden');
+    localStorage.removeItem('twidyHotelLastOrderToken');
     const url=new URL(window.location.href);url.search='';url.hash='';
     history.replaceState({},'',url.pathname);
 }
@@ -170,11 +172,13 @@ async function handleHotelPaymentReturn(){
     const params=new URLSearchParams(window.location.search);
     if(params.get('hotel_payment')!=='success')return;
     const token=params.get('ref')||'';
+    history.replaceState({},'',window.location.pathname);
     const page=showHotelConfirmationLoading('Pembayaran berhasil kembali dari Nuitee. Kami sedang menyelesaikan reservasi hotelmu. Mohon tunggu beberapa saat.');
     if(!/^[a-f0-9]{48}$/.test(token)){
         page.innerHTML='<div class="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-5 text-center"><i class="fas fa-triangle-exclamation text-4xl text-amber-300"></i><h1 class="mt-5 text-2xl font-black text-white">Referensi pembayaran tidak valid</h1><p class="mt-3 text-sm text-slate-400">Silakan hubungi bantuan TwidyShop agar transaksi dapat diperiksa.</p><button onclick="closeHotelConfirmation()" class="mt-6 rounded-xl bg-amber-300 px-5 py-3 text-sm font-bold text-slate-950">Kembali ke TwidyShop</button></div>';
         return;
     }
+    localStorage.setItem('twidyHotelLastOrderToken',token);
     try{
         const response=await fetch('/api/hotels/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderToken:token})});
         const data=await response.json();
@@ -186,5 +190,13 @@ async function handleHotelPaymentReturn(){
 }
 window.addEventListener('DOMContentLoaded',function(){
     initializeHotelDates();
-    if(new URLSearchParams(window.location.search).get('hotel_payment')==='success')handleHotelPaymentReturn();
+    if(new URLSearchParams(window.location.search).get('hotel_payment')==='success') {
+        handleHotelPaymentReturn();
+    } else {
+        const savedToken=localStorage.getItem('twidyHotelLastOrderToken')||'';
+        if(/^[a-f0-9]{48}$/.test(savedToken)) {
+            showHotelConfirmationLoading('Memulihkan informasi reservasi terakhir...');
+            checkHotelOrder(savedToken);
+        }
+    }
 });
