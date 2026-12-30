@@ -175,7 +175,8 @@ function renderHotelOrder(order){
  currentHotelOrderForVoucher=order;
  const booking=order.booking||{},status=String(order.status||'').toUpperCase(),confirmed=status==='CONFIRMED',cancelled=['CANCELLED','CANCELLED_WITH_CHARGES'].includes(status);
  const cancellationTags=[String(order.room?.refundableTag||'').toUpperCase(),...(Array.isArray(order.room?.rooms)?order.room.rooms.map(x=>String(x.refundableTag||x.cancellationPolicies?.refundableTag||'').toUpperCase()):[]),String(booking.tag||'').toUpperCase()].filter(Boolean);
- const canRequestCancellation=confirmed&&cancellationTags.length>0&&cancellationTags.every(x=>x==='RFN');
+ const hasCancellationPolicy=(Array.isArray(booking.cancellationPolicies?.cancelPolicyInfos)&&booking.cancellationPolicies.cancelPolicyInfos.length>0)||(Array.isArray(order.room?.cancellationPolicies?.cancelPolicyInfos)&&order.room.cancellationPolicies.cancelPolicyInfos.length>0)||(Array.isArray(order.room?.rooms)&&order.room.rooms.some(x=>Array.isArray(x.cancellationPolicies?.cancelPolicyInfos)&&x.cancellationPolicies.cancelPolicyInfos.length>0))||Boolean(booking.lastFreeCancellationDate);
+ const canRequestCancellation=confirmed&&!cancellationTags.includes('NRFN')&&((cancellationTags.length>0&&cancellationTags.every(x=>x==='RFN'))||hasCancellationPolicy);
  const title=confirmed?'Reservasi terkonfirmasi':cancelled?'Reservasi dibatalkan':status==='PENDING'||status==='PENDING_CONFIRMATION'?'Menunggu konfirmasi hotel':status==='BOOKING_CHECK_REQUIRED'?'Perlu pemeriksaan reservasi':'Pesanan sedang diproses';
  const color=confirmed?'emerald':cancelled?'rose':'amber',icon=confirmed?'fa-check':cancelled?'fa-ban':'fa-clock',c=order.cancellation||{},refundStatus=String(c.refundStatus||order.refundStatus||'').toUpperCase();
  const page=ensureHotelConfirmationPage();page.classList.remove('hidden');localStorage.setItem('twidyHotelLastOrderToken',order.token||'');
