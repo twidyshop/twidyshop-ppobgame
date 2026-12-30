@@ -238,7 +238,7 @@ async function sendHotelInvoiceEmail(order) {
 
 async function sendHotelCancellationEmail(order) {
  const key=process.env.RESEND_API_KEY,email=String(order?.holder?.email||'').trim().toLowerCase(),token=String(order?.token||'');
- if(!key||!token||!order?.cancellation||order.cancellationEmailSentAt||hotelCancellationEmailInFlight.has(token)||! /^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))return false;
+ if(!key||!token||!order?.cancellation||order.cancellationEmailSentAt||hotelCancellationEmailInFlight.has(token)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
  hotelCancellationEmailInFlight.add(token);
  const esc=v=>String(v??'-').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const c=order.cancellation,currency=c.currency||order.currency||'IDR',invoiceNo='TSH-'+token.slice(0,12).toUpperCase();
@@ -833,7 +833,7 @@ function parseHaybiRupiah(value) {
     if (typeof value === 'number') return Math.round(value);
     const normalized = String(value ?? '').trim().replace(/[^0-9.,]/g, '');
     if (!normalized) return NaN;
-    if (/^\d{1,3}(?:\\.\d{3})+$/.test(normalized)) return Number(normalized.replace(/\\./g, ''));
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(normalized)) return Number(normalized.replace(/\./g, ''));
     if (/^\d{1,3}(?:,\d{3})+$/.test(normalized)) return Number(normalized.replace(/,/g, ''));
     const parsed = Number(normalized.replace(/,/g, '.'));
     return Number.isFinite(parsed) ? Math.round(parsed) : NaN;
