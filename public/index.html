@@ -138,7 +138,18 @@
             box-shadow: none !important;
         }
 
-    #flightsLayout #flightSearchForm input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+    #flightsLayout #flightSearchForm input[type="date"] {
+            display: block !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+            margin: 0 !important;
+            text-align: left !important;
+        }
+        #flightsLayout #flightSearchForm input[type="date"]::-webkit-date-and-time-value {
+            text-align: left !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col relative pb-20 md:pb-0">
