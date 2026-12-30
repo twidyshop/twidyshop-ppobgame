@@ -1318,6 +1318,7 @@
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.add('hidden');
                 document.getElementById('hotelLayout')?.classList.add('hidden');
+                document.getElementById('flightsLayout')?.classList.add('hidden');
                 document.getElementById('homePopularDigitalSection').classList.remove('hidden');
                 renderHomePopularDigitalProducts();
             } else {
@@ -1455,6 +1456,7 @@
             const flightsLayout = document.getElementById('flightsLayout');
             if (flightsLayout) flightsLayout.classList.toggle('hidden', cat !== 'flights');
             if (cat === 'flights') {
+                document.getElementById('hotelLayout')?.classList.add('hidden');
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.add('hidden');
                 if (typeof initializeFlightDates === 'function') initializeFlightDates();
