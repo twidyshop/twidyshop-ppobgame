@@ -286,7 +286,14 @@ function buildHotelCancellationPreview(order,booking){
  if(!groups.length){const deadline=Date.parse(booking?.lastFreeCancellationDate||booking?.last_free_cancellation_date||'');if(Number.isFinite(deadline)&&Date.now()<deadline){estimateAvailable=true;fee=0;}}
  fee=Math.min(total,Math.max(0,fee));const refund=estimateAvailable?Math.max(0,total-fee):null;
  const bookingStatus=String(booking?.status||order.status||'').toUpperCase().replace('CANCELED','CANCELLED');
- return {canCancel:bookingStatus==='CONFIRMED',bookingStatus,refundableTag:tag||null,totalAmount:total,currency,estimateAvailable,
+ const roomTags=(Array.isArray(order.room?.rooms)?order.room.rooms:[]).map(r=>String(r.refundableTag||r.cancellationPolicies?.refundableTag||'').toUpperCase()).filter(Boolean);
+ const policyTags=[...roomTags,String(order.room?.refundableTag||'').toUpperCase(),tag].filter(Boolean);
+ const hasNonRefundable=policyTags.includes('NRFN');
+ const hasExplicitRefundable=policyTags.length>0&&policyTags.every(x=>x==='RFN');
+ const hasCancellationWindow=Number.isFinite(Date.parse(booking?.lastFreeCancellationDate||booking?.last_free_cancellation_date||''));
+ const canCancel=bookingStatus==='CONFIRMED'&&!hasNonRefundable&&(hasExplicitRefundable||groups.length>0||hasCancellationWindow);
+ const cancellationReason=hasNonRefundable?'Kebijakan rate hotel ini Non-refundable. Pembatalan melalui TwidyShop tidak tersedia.':!canCancel?'Kebijakan pembatalan tidak tersedia atau belum dapat dipastikan dari Nuitee.':'';
+ return {canCancel,cancellationReason,bookingStatus,refundableTag:tag||null,totalAmount:total,currency,estimateAvailable,
   estimatedCancellationFee:estimateAvailable?Math.round(fee*100)/100:null,estimatedRefundAmount:refund===null?null:Math.round(refund*100)/100,policies,
   lastFreeCancellationDate:booking?.lastFreeCancellationDate||booking?.last_free_cancellation_date||null,
   notice:estimateAvailable?'Estimasi berdasarkan kebijakan Nuitee saat ini. Biaya dan refund final mengikuti hasil pembatalan Nuitee.':'Nuitee belum memberikan rincian biaya yang cukup untuk menghitung estimasi refund. Nominal final hanya dapat dipastikan setelah Nuitee memproses pembatalan.'};
@@ -302,7 +309,7 @@ function hotelOrderPublicView(order) {
         guests: Array.isArray(order.guests) ? order.guests.map(g => ({ firstName: g.firstName, lastName: g.lastName, occupancyNumber: g.occupancyNumber })) : [],
         booking: order.booking ? {
             bookingId: order.booking.bookingId, hotelConfirmationCode: order.booking.hotelConfirmationCode,
-            status: order.booking.status, start: order.booking.start, end: order.booking.end,
+            status: order.booking.status, tag: order.booking.tag || order.booking.cancellationPolicies?.refundableTag || null, start: order.booking.start, end: order.booking.end,
             cancellationPolicies: order.booking.cancellationPolicies || order.booking.cancelPolicies || null,
             lastFreeCancellationDate: order.booking.lastFreeCancellationDate || order.booking.last_free_cancellation_date || null,
             cancelledAt: order.booking.cancelledAt || order.booking.cancelled_at || null,
@@ -2134,7 +2141,9 @@ app.get('/api/hotels/cancel-preview/:token',async(req,res)=>{
   const r=await axios.get(NUITEE_BOOK_BASE+'/bookings/'+encodeURIComponent(order.booking.bookingId),nuiteeRequestConfig(cfg.apiKey,20000)),b=r.data?.data||r.data||{};
   order.booking={...order.booking,...b};order.status=String(order.booking.status||order.status||'').toUpperCase().replace('CANCELED','CANCELLED');orders[index]=order;saveHotelOrders(orders);
   if(order.status!=='CONFIRMED')return res.status(409).json({success:false,message:order.status.startsWith('CANCELLED')?'Reservasi ini sudah dibatalkan.':'Reservasi belum berstatus confirmed.',order:hotelOrderPublicView(order)});
-  const preview=buildHotelCancellationPreview(order,order.booking),quoteId=crypto.randomBytes(18).toString('hex');
+  const preview=buildHotelCancellationPreview(order,order.booking);
+  if(!preview.canCancel)return res.status(409).json({success:false,message:preview.cancellationReason||'Kebijakan hotel tidak mengizinkan pembatalan melalui TwidyShop.',preview,order:hotelOrderPublicView(order)});
+  const quoteId=crypto.randomBytes(18).toString('hex');
   hotelCancellationQuotes.set(quoteId,{token,fingerprint:hotelCancellationFingerprint(preview),expiresAt:Date.now()+300000});
   for(const [k,v] of hotelCancellationQuotes)if(v.expiresAt<Date.now())hotelCancellationQuotes.delete(k);
   return res.json({success:true,quoteId,expiresInSeconds:300,preview,order:hotelOrderPublicView(order)});
@@ -2157,6 +2166,7 @@ app.post('/api/hotels/cancel/:token',async(req,res)=>{
   order.booking={...order.booking,...(fresh.data?.data||fresh.data||{})};
   const preview=buildHotelCancellationPreview(order,order.booking),freshStatus=String(order.booking.status||'').toUpperCase().replace('CANCELED','CANCELLED');
   if(freshStatus!=='CONFIRMED'){order.status=freshStatus||order.status;orders[index]=order;saveHotelOrders(orders);hotelCancellationQuotes.delete(quoteId);return res.status(409).json({success:false,message:'Status booking berubah. Silakan periksa status terbaru.',order:hotelOrderPublicView(order)});}
+  if(!preview.canCancel){hotelCancellationQuotes.delete(quoteId);return res.status(409).json({success:false,message:preview.cancellationReason||'Kebijakan hotel tidak mengizinkan pembatalan melalui TwidyShop.'});}
   if(hotelCancellationFingerprint(preview)!==quote.fingerprint){hotelCancellationQuotes.delete(quoteId);return res.status(409).json({success:false,quoteChanged:true,message:'Kebijakan atau estimasi pembatalan berubah. Periksa estimasi terbaru sebelum menyetujui.',preview});}
   const response=await axios.put(NUITEE_BOOK_BASE+'/bookings/'+encodeURIComponent(order.booking.bookingId),null,{...nuiteeRequestConfig(cfg.apiKey,30000),params:{timeout:4}});
   let result=response.data?.data||response.data||{},resultStatus=String(result.status||'').toUpperCase().replace('CANCELED','CANCELLED');
