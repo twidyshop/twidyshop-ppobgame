@@ -2066,16 +2066,23 @@ app.post('/api/hotels/complete', async (req, res) => {
     const cfg = getNuiteeConfig();
     if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi.' });
     const token = String(req.body?.orderToken || '');
+    const returnedTransactionId = String(req.body?.transactionId || '').trim();
+    const returnedPrebookId = String(req.body?.prebookId || '').trim();
     if (!/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi pesanan tidak valid.' });
+    if (!returnedTransactionId || !returnedPrebookId) return res.status(400).json({ success: false, message: 'Referensi pembayaran Nuitee tidak lengkap. Silakan hubungi bantuan TwidyShop.' });
     const orders = readHotelOrders();
     const index = orders.findIndex(item => item.token === token);
     if (index < 0) return res.status(404).json({ success: false, message: 'Pesanan hotel tidak ditemukan.' });
     const order = orders[index];
-    if (order.status === 'CONFIRMED' && order.booking) {
+    if (order.environment !== cfg.environment) return res.status(409).json({ success: false, message: 'Environment pembayaran berbeda dengan sesi pesanan. Hubungi admin.' });
+    // Cocokkan kedua ID dari redirect Payment SDK dengan sesi prebook yang tersimpan di server.
+    if (returnedTransactionId !== String(order.transactionId || '') || returnedPrebookId !== String(order.prebookId || '')) {
+        return res.status(403).json({ success: false, message: 'Sesi pembayaran tidak cocok dengan pesanan ini. Reservasi tidak diproses.' });
+    }
+    if (order.status === 'CONFIRMED' && order.booking?.bookingId) {
         await sendHotelInvoiceEmail(order);
         return res.json({ success: true, order: hotelOrderPublicView(order) });
     }
-    if (order.environment !== cfg.environment) return res.status(409).json({ success: false, message: 'Environment pembayaran berbeda dengan sesi pesanan. Hubungi admin.' });
     if (order.status !== 'PAYMENT_PENDING') return res.status(409).json({ success: false, message: 'Pesanan sedang diverifikasi. Jangan ulangi pembayaran atau booking.', order: hotelOrderPublicView(order) });
     order.status = 'BOOKING_REQUESTED'; order.publicError = null; saveHotelOrders(orders);
     try {
@@ -2087,18 +2094,29 @@ app.post('/api/hotels/complete', async (req, res) => {
         order.booking = data;
         order.paymentStatus = 'PAID';
         order.paymentConfirmedAt = order.paymentConfirmedAt || new Date().toISOString();
-        order.status = String(data.status || 'CONFIRMED').toUpperCase();
-        if (!['CONFIRMED', 'PENDING', 'PENDING_CONFIRMATION', 'CANCELLED', 'FAILED', 'REJECTED'].includes(order.status)) order.status = 'CONFIRMED';
+        const returnedStatus = String(data.status || '').toUpperCase().replace('CANCELED', 'CANCELLED');
+        if (returnedStatus === 'CONFIRMED' && data.bookingId) {
+            order.status = 'CONFIRMED';
+            order.publicError = null;
+        } else if (['PENDING', 'PENDING_CONFIRMATION', 'CANCELLED', 'CANCELLED_WITH_CHARGES', 'FAILED', 'REJECTED'].includes(returnedStatus)) {
+            order.status = returnedStatus;
+            order.publicError = returnedStatus === 'PENDING' || returnedStatus === 'PENDING_CONFIRMATION'
+                ? 'Pembayaran diterima. Reservasi masih menunggu konfirmasi hotel.'
+                : 'Pembayaran telah diproses, tetapi status reservasi memerlukan bantuan TwidyShop.';
+        } else {
+            order.status = 'BOOKING_CHECK_REQUIRED';
+            order.publicError = 'Pembayaran telah diproses, tetapi konfirmasi reservasi belum lengkap. Simpan referensi pesanan dan hubungi bantuan TwidyShop.';
+        }
         order.completedAt = new Date().toISOString();
         orders[index] = order; saveHotelOrders(orders);
         if (order.status === 'CONFIRMED') await sendHotelInvoiceEmail(order);
-        return res.json({ success: true, order: hotelOrderPublicView(order) });
+        return res.json({ success: order.status === 'CONFIRMED', order: hotelOrderPublicView(order) });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
         order.paymentStatus = 'PAID';
         order.paymentConfirmedAt = order.paymentConfirmedAt || new Date().toISOString();
         order.status = 'BOOKING_CHECK_REQUIRED';
-        order.publicError = 'Pembayaran telah diarahkan untuk diproses, tetapi konfirmasi reservasi belum diterima. Simpan referensi pesanan dan hubungi bantuan TwidyShop.';
+        order.publicError = 'Pembayaran telah diproses, tetapi konfirmasi reservasi belum diterima. Simpan referensi pesanan dan hubungi bantuan TwidyShop.';
         order.bookingError = String(detail || error.message).slice(0, 500);
         orders[index] = order; saveHotelOrders(orders);
         console.error('[Nuitee Hotel Book]', error.response?.status || '', detail || error.message);
@@ -2220,7 +2238,6 @@ app.get('/api/hotels/order/:token', async (req, res) => {
                 }
                 orders[index] = order; saveHotelOrders(orders);
                 if (order.status === 'CONFIRMED') await sendHotelInvoiceEmail(order);
-                if (['CANCELLED','CANCELLED_WITH_CHARGES'].includes(order.status) && order.cancellation) await sendHotelCancellationEmail(order);
                 if (['CANCELLED','CANCELLED_WITH_CHARGES'].includes(order.status) && order.cancellation) await sendHotelCancellationEmail(order);
             }
         } catch (error) { console.warn('[Nuitee Hotel Booking Refresh]', error.response?.status || '', error.message); }
