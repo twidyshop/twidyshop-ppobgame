@@ -2385,7 +2385,7 @@
             const otpPanel = document.getElementById('transactionOtpPanel');
             const otpCode = document.getElementById('transactionOtpCode');
             const searchButton = document.getElementById('searchTransactionButton');
-            const isOrderId = /^(?:TW-\\d+-[a-f0-9]{16}|HT-[a-f0-9]{48})$/i.test(query);
+            const isOrderId = /^(?:TW-\d+-[a-f0-9]{16}|HT-[a-f0-9]{48})$/i.test(query);
             const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query);
 
             // Bersihkan hasil sebelumnya setiap kali pencarian baru dimulai.
