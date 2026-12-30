@@ -63,6 +63,7 @@ const readHotelOrders = () => {
 const saveHotelOrders = data => fs.writeFileSync(hotelOrdersFile, JSON.stringify(data.slice(-3000), null, 2));
 const NUITEE_SEARCH_BASE = 'https://api.liteapi.travel/v3.0';
 const NUITEE_BOOK_BASE = 'https://book.liteapi.travel/v3.0';
+const nuiteeOfferPolicyCache = new Map();
 function getNuiteeConfig() {
     const apiKey = String(process.env.NUITEE_API_KEY || '').trim();
     const environment = String(process.env.NUITEE_ENV || 'sandbox').trim().toLowerCase();
@@ -1926,6 +1927,19 @@ app.post('/api/hotels/detail', async (req, res) => {
             return { ...first, offerId: room.offerId || first.offerId || null, roomTypeId: room.roomTypeId || null, rates: roomRates, retailRate: { total: [{ amount: total, currency: first.retailRate?.total?.[0]?.currency || 'IDR' }] } };
         }).filter(room => room.offerId && room.rates.length);
         rates.sort((a,b)=>Number(a.retailRate.total[0].amount)-Number(b.retailRate.total[0].amount));
+        for (const offer of rates) {
+            if (!offer.offerId) continue;
+            nuiteeOfferPolicyCache.set(String(offer.offerId), {
+                hotelId, expiresAt: Date.now() + 30 * 60 * 1000,
+                rooms: (offer.rates || []).map(rate => ({
+                    cancellationPolicies: rate.cancellationPolicies || null,
+                    amount: Number(rate.retailRate?.total?.[0]?.amount || 0),
+                    currency: String(rate.retailRate?.total?.[0]?.currency || 'IDR'),
+                    refundableTag: String(rate.cancellationPolicies?.refundableTag || '')
+                }))
+            });
+        }
+        for (const [key, value] of nuiteeOfferPolicyCache) if (value.expiresAt < Date.now()) nuiteeOfferPolicyCache.delete(key);
         return res.json({ success: true, data: { ...hotel, id: hotel.id || hotelId, rates } });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
@@ -1957,6 +1971,10 @@ app.post('/api/hotels/prebook', async (req, res) => {
         }, nuiteeRequestConfig(cfg.apiKey, 130000));
         const data = response.data?.data || {};
         if (!data.prebookId || !data.transactionId || !data.secretKey) throw new Error('Nuitee tidak mengembalikan data sesi pembayaran lengkap.');
+        const cachedOffer = nuiteeOfferPolicyCache.get(offerId);
+        if (cachedOffer && cachedOffer.expiresAt < Date.now()) nuiteeOfferPolicyCache.delete(offerId);
+        const prebookRates = (Array.isArray(data.roomTypes) ? data.roomTypes : []).flatMap(roomType => Array.isArray(roomType.rates) ? roomType.rates : []);
+        const trustedPolicyRates = prebookRates.length ? prebookRates : (cachedOffer?.rooms || []);
         const token = crypto.randomBytes(24).toString('hex');
         const price = Number(data.price || data.retailRate?.total?.[0]?.amount || data.roomTypes?.[0]?.rates?.[0]?.retailRate?.total?.[0]?.amount);
         const currency = String(data.currency || data.roomTypes?.[0]?.rates?.[0]?.retailRate?.total?.[0]?.currency || 'IDR');
@@ -1970,7 +1988,15 @@ app.post('/api/hotels/prebook', async (req, res) => {
             guests: occupancies.map((occupancy, index) => ({ occupancyNumber: index + 1, firstName, lastName, email })),
             hotel: { id: String(hotel.id || data.hotelId || ''), name: String(hotel.name || 'Hotel').slice(0, 160), image: String(hotel.image || '').slice(0, 1000), address: String(hotel.address || '').slice(0, 300) },
             stay: { checkin: String(stay.checkin || ''), checkout: String(stay.checkout || ''), adults: occupancies.reduce((sum, item) => sum + (Number(item.adults) || 1), 0), rooms: roomList.length, occupancies },
-            room: { name: String(room.name || 'Paket kamar').slice(0, 200), boardName: String(room.boardName || '').slice(0, 100), refundableTag: String(room.refundableTag || '').slice(0, 20), cancellationPolicies: room.cancellationPolicies || null, rooms: roomList.map(item => ({ name: String(item.name || 'Kamar').slice(0, 200), boardName: String(item.boardName || '').slice(0, 100), refundableTag: String(item.refundableTag || '').slice(0, 20), cancellationPolicies: item.cancellationPolicies || null, amount: Number(item.amount || 0), currency: String(item.currency || currency), adults: Number(item.adults) || 1, children: Array.isArray(item.children) ? item.children.slice(0, 4) : [] })) },
+            room: { name: String(room.name || 'Paket kamar').slice(0, 200), boardName: String(room.boardName || '').slice(0, 100), refundableTag: String(trustedPolicyRates[0]?.cancellationPolicies?.refundableTag || trustedPolicyRates[0]?.refundableTag || '').slice(0, 20), cancellationPolicies: data.cancellationPolicies || null, rooms: roomList.map((item, index) => {
+                const trusted = trustedPolicyRates[index] || {};
+                return { name: String(item.name || 'Kamar').slice(0, 200), boardName: String(item.boardName || '').slice(0, 100),
+                    refundableTag: String(trusted.cancellationPolicies?.refundableTag || trusted.refundableTag || '').slice(0, 20),
+                    cancellationPolicies: trusted.cancellationPolicies || null,
+                    amount: Number(trusted.retailRate?.total?.[0]?.amount ?? trusted.amount ?? 0),
+                    currency: String(trusted.retailRate?.total?.[0]?.currency || trusted.currency || currency),
+                    adults: Number(item.adults) || 1, children: Array.isArray(item.children) ? item.children.slice(0, 4) : [] };
+            }) },
             amount: Number.isFinite(price) ? price : null, currency,
             createdAt: new Date().toISOString()
         };
