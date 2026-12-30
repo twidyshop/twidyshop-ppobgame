@@ -2284,17 +2284,6 @@ app.get('/api/hotels/order/:token', async (req, res) => {
     return res.json({ success: true, order: hotelOrderPublicView(order) });
 });
 
-// ROUTING SPA
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'), {
-    headers: {
-      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0'
-    }
-  });
-});
-
 const PORT = process.env.PORT || 3000;
 
 function getNuiteeFlightsConfig() {
@@ -2333,6 +2322,17 @@ app.post('/api/flights/search',async(req,res)=>{
   console.error('[Nuitee Flights Search]',error.response?.status||'',detail||error.message);
   return res.status(502).json({success:false,message:detail||'Pencarian penerbangan sedang bermasalah. Silakan coba lagi.'});
  }
+});
+
+// ROUTING SPA
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'), {
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0'
+    }
+  });
 });
 
 app.listen(PORT, () => console.log(`Server Twidy Shop berjalan di port ${PORT}`));
