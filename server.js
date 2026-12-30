@@ -238,7 +238,7 @@ async function sendHotelInvoiceEmail(order) {
 
 async function sendHotelCancellationEmail(order) {
  const key=process.env.RESEND_API_KEY,email=String(order?.holder?.email||'').trim().toLowerCase(),token=String(order?.token||'');
- if(!key||!token||!order?.cancellation||order.cancellationEmailSentAt||hotelCancellationEmailInFlight.has(token)||! /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return false;
+ if(!key||!token||!order?.cancellation||order.cancellationEmailSentAt||hotelCancellationEmailInFlight.has(token)||! /^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))return false;
  hotelCancellationEmailInFlight.add(token);
  const esc=v=>String(v??'-').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const c=order.cancellation,currency=c.currency||order.currency||'IDR',invoiceNo='TSH-'+token.slice(0,12).toUpperCase();
@@ -256,11 +256,11 @@ async function sendHotelCancellationEmail(order) {
 
 function parseHotelPolicyTime(policy) {
  const raw=String(policy?.cancelTime||policy?.cancel_time||'').trim();if(!raw)return NaN;
- if(/Z$|[+-]\\d{2}:?\\d{2}$/.test(raw))return Date.parse(raw);
- const m=raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?$/);if(!m)return Date.parse(raw);
+ if(/Z$|[+-]\d{2}:?\d{2}$/.test(raw))return Date.parse(raw);
+ const m=raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);if(!m)return Date.parse(raw);
  const [y,mo,d,h,mi,se=0]=m.slice(1).map(Number),zone=String(policy?.timezone||'GMT').trim(),wall=Date.UTC(y,mo-1,d,h,mi,se);
  if(/^(GMT|UTC|Z)$/i.test(zone))return wall;
- const off=zone.match(/^(?:UTC|GMT)?([+-])(\\d{2}):?(\\d{2})$/i);if(off)return wall-(off[1]==='+'?1:-1)*(Number(off[2])*60+Number(off[3]))*60000;
+ const off=zone.match(/^(?:UTC|GMT)?([+-])(\d{2}):?(\d{2})$/i);if(off)return wall-(off[1]==='+'?1:-1)*(Number(off[2])*60+Number(off[3]))*60000;
  try{const f=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});let g=wall;for(let i=0;i<3;i++){const p=Object.fromEntries(f.formatToParts(new Date(g)).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]));g+=wall-Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);}return g;}catch(_){return NaN;}
 }
 function parseHotelPolicyObject(v){if(!v)return null;if(typeof v==='string'){try{v=JSON.parse(v);}catch(_){return null;}}return v&&typeof v==='object'?v:null;}
@@ -833,8 +833,8 @@ function parseHaybiRupiah(value) {
     if (typeof value === 'number') return Math.round(value);
     const normalized = String(value ?? '').trim().replace(/[^0-9.,]/g, '');
     if (!normalized) return NaN;
-    if (/^\\d{1,3}(?:\\.\\d{3})+$/.test(normalized)) return Number(normalized.replace(/\\./g, ''));
-    if (/^\\d{1,3}(?:,\\d{3})+$/.test(normalized)) return Number(normalized.replace(/,/g, ''));
+    if (/^\d{1,3}(?:\\.\d{3})+$/.test(normalized)) return Number(normalized.replace(/\\./g, ''));
+    if (/^\d{1,3}(?:,\d{3})+$/.test(normalized)) return Number(normalized.replace(/,/g, ''));
     const parsed = Number(normalized.replace(/,/g, '.'));
     return Number.isFinite(parsed) ? Math.round(parsed) : NaN;
 }
