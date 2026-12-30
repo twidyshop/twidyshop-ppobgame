@@ -1817,50 +1817,76 @@ app.post('/api/hotels/search', async (req, res) => {
     }
     try {
         const config = nuiteeRequestConfig(cfg.apiKey, 25000);
-        // Cari rate langsung berdasarkan placeId agar cakupan lokasi mengikuti wilayah Nuitee,
-        // bukan daftar hotel statis /data/hotels yang hanya beradius sekitar 1 km.
-        // Listing memakai roomMapping:false agar rate murah yang belum termapping tidak tersaring.
         const facilityNames = await getNuiteeFacilityNames(config);
         const sessionId = crypto.randomBytes(16).toString('hex');
-        const rateSearchBody = {
+
+        // Search through both Nuitee location methods. Place ID can return a
+        // different inventory set from city/country search, so merge both.
+        const cleanCityName = cityName.split(',')[0].trim();
+        const commonBody = {
             occupancies, currency: 'IDR', guestNationality: 'ID',
             checkin, checkout, timeout: 12,
             maxRatesPerHotel: 1, roomMapping: false,
-            includeHotelData: true, limit: 5000, sessionId,
-            ...(placeId ? { placeId } : { countryCode, cityName })
+            includeHotelData: true, limit: 5000, sessionId
         };
-        const ratesResponse = await axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', rateSearchBody, config);
-        if (ratesResponse.data?.error) throw new Error(ratesResponse.data.error.message || ratesResponse.data.error.description || 'Rate hotel tidak tersedia.');
-        const rateRows = Array.isArray(ratesResponse.data?.data) ? ratesResponse.data.data : [];
-        const hotelRows = Array.isArray(ratesResponse.data?.hotels) ? ratesResponse.data.hotels : [];
-        if (!rateRows.length) return res.json({ success: true, data: [], message: 'Belum ada hotel yang tersedia untuk tanggal dan jumlah tamu tersebut.' });
-        const hotelMap = new Map(hotelRows.map(hotel => [String(hotel.id || hotel.hotelId || ''), hotel]));
-        const hotels = rateRows.map(rateData => {
-            const id = String(rateData.hotelId || '');
-            const hotel = hotelMap.get(id);
-            if (!id || !hotel) return null;
-            const roomTypes = Array.isArray(rateData.roomTypes) ? rateData.roomTypes : [];
-            const offers = roomTypes.map(room => {
-                const rates = (Array.isArray(room.rates) ? room.rates : [])
-                    .filter(rate => Number(rate.retailRate?.total?.[0]?.amount) > 0);
-                return {
-                    offerId: room.offerId || rates[0]?.offerId || null,
-                    rates,
-                    total: rates.reduce((sum, rate) => sum + Number(rate.retailRate.total[0].amount || 0), 0),
-                    currency: rates[0]?.retailRate?.total?.[0]?.currency || 'IDR'
-                };
-            }).filter(offer => offer.offerId && offer.rates.length);
-            const prices = offers.map(offer => offer.total).filter(price => Number.isFinite(price) && price > 0);
-            if (!prices.length) return null;
+        const searchJobs = [
+            ...(placeId ? [axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', { ...commonBody, placeId }, config)] : []),
+            ...(cleanCityName ? [axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', { ...commonBody, countryCode, cityName: cleanCityName }, config)] : [])
+        ];
+        const searchResults = await Promise.allSettled(searchJobs);
+        const successfulResponses = searchResults
+            .filter(item => item.status === 'fulfilled')
+            .map(item => item.value.data)
+            .filter(payload => payload && !payload.error);
+        if (!successfulResponses.length) {
+            const failed = searchResults.find(item => item.status === 'rejected');
+            const apiError = failed?.reason?.response?.data?.error;
+            throw new Error(apiError?.message || apiError?.description || failed?.reason?.message || 'Rate hotel tidak tersedia.');
+        }
+
+        const hotelMap = new Map();
+        const rateMap = new Map();
+        for (const payload of successfulResponses) {
+            const hotelRows = Array.isArray(payload.hotels) ? payload.hotels : [];
+            for (const hotel of hotelRows) {
+                const id = String(hotel?.id || hotel?.hotelId || '');
+                if (id && !hotelMap.has(id)) hotelMap.set(id, hotel);
+            }
+            const rateRows = Array.isArray(payload.data) ? payload.data : [];
+            for (const rateData of rateRows) {
+                const id = String(rateData?.hotelId || '');
+                if (!id) continue;
+                const roomTypes = Array.isArray(rateData.roomTypes) ? rateData.roomTypes : [];
+                const offers = roomTypes.map(room => {
+                    const rates = (Array.isArray(room.rates) ? room.rates : [])
+                        .filter(rate => Number(rate.retailRate?.total?.[0]?.amount) > 0);
+                    return {
+                        offerId: room.offerId || rates[0]?.offerId || null,
+                        rates,
+                        total: rates.reduce((sum, rate) => sum + Number(rate.retailRate.total[0].amount || 0), 0),
+                        currency: rates[0]?.retailRate?.total?.[0]?.currency || 'IDR'
+                    };
+                }).filter(offer => offer.offerId && offer.rates.length);
+                const price = offers.length ? Math.min(...offers.map(offer => offer.total).filter(value => Number.isFinite(value) && value > 0)) : 0;
+                if (!price) continue;
+                const existing = rateMap.get(id);
+                if (!existing || price < existing.minPrice) rateMap.set(id, { id, offers, minPrice: price });
+            }
+        }
+
+        const hotels = [...rateMap.values()].map(entry => {
+            const hotel = hotelMap.get(entry.id);
+            if (!hotel) return null;
             const loc = hotel.location || {};
             const facilities = Array.isArray(hotel.hotelFacilities) && hotel.hotelFacilities.length
                 ? hotel.hotelFacilities
                 : Array.isArray(hotel.facilities) && hotel.facilities.length
                     ? hotel.facilities.map(x => typeof x === 'string' ? x : x?.name).filter(Boolean)
                     : Array.isArray(hotel.facilityIds) ? hotel.facilityIds.map(id => facilityNames.get(String(id))).filter(Boolean) : [];
+            const cheapestOffer = entry.offers.reduce((best, offer) => !best || offer.total < best.total ? offer : best, null);
             return {
-                id, name: hotel.name || hotel.hotelName || 'Hotel',
-                address: hotel.address || '', city: hotel.city || hotel.city_name || cityName,
+                id: entry.id, name: hotel.name || hotel.hotelName || 'Hotel',
+                address: hotel.address || '', city: hotel.city || hotel.city_name || cleanCityName || cityName,
                 country: hotel.country || hotel.country_code || countryCode,
                 stars: Number(hotel.starRating || hotel.stars || 0),
                 rating: Number(hotel.rating || 0), reviewCount: Number(hotel.reviewCount || hotel.review_count || 0),
@@ -1868,11 +1894,15 @@ app.post('/api/hotels/search', async (req, res) => {
                 facilities,
                 latitude: Number(loc.latitude || hotel.latitude || 0), longitude: Number(loc.longitude || hotel.longitude || 0),
                 description: String(hotel.hotelDescription || hotel.story || ''),
-                minPrice: Math.min(...prices), currency: offers[0]?.currency || 'IDR',
-                offerCount: offers.length
+                minPrice: entry.minPrice, currency: cheapestOffer?.currency || 'IDR',
+                offerCount: entry.offers.length
             };
         }).filter(Boolean).sort((a, b) => a.minPrice - b.minPrice);
-        return res.json({ success: true, data: hotels, stay: { cityName, placeId: placeId || null, countryCode, checkin, checkout, adults, rooms, occupancies, sessionId, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
+
+        return res.json({
+            success: true, data: hotels,
+            stay: { cityName, placeId: placeId || null, countryCode, checkin, checkout, adults, rooms, occupancies, sessionId, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) }
+        });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
         console.error('[Nuitee Hotel Search]', error.response?.status || '', detail || error.message);
