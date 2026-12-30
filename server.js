@@ -92,6 +92,14 @@ async function getNuiteeFacilityNames(config) {
     }
     return nuiteeFacilityNamesCache || new Map();
 }
+function normalizeHotelPhone(value) {
+    const raw = String(value || '').trim();
+    if (!raw || !/^[+0-9\s().-]+$/.test(raw)) return '';
+    let digits = raw.replace(/\D/g, '');
+    if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+    if (!digits.startsWith('62') || !/^628[0-9]{8,11}$/.test(digits)) return '';
+    return '+' + digits;
+}
 function hotelPdfEscape(value) {
     return String(value ?? '-').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^\x20-\x7E]/g, ' ').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
@@ -106,6 +114,7 @@ function createHotelInvoicePdf(order) {
     const color = (r,g,b) => [r/255,g/255,b/255].map(v=>v.toFixed(3)).join(' ');
     const rect = (x,top,w,h,fill) => ops.push(fill+' rg '+x+' '+(H-top-h)+' '+w+' '+h+' re f');
     const line = (x1,top1,x2,top2,stroke,width=1) => ops.push(stroke+' RG '+width+' w '+x1+' '+(H-top1)+' m '+x2+' '+(H-top2)+' l S');
+    const circle = (cx,top,r,stroke,width=1) => { const cy=H-top,k=r*0.5522847498; ops.push(stroke+' RG '+width+' w '+(cx+r)+' '+cy+' m '+(cx+r)+' '+(cy+k)+' '+(cx+k)+' '+(cy+r)+' '+cx+' '+(cy+r)+' c '+(cx-k)+' '+(cy+r)+' '+(cx-r)+' '+(cy+k)+' '+(cx-r)+' '+cy+' c '+(cx-r)+' '+(cy-k)+' '+(cx-k)+' '+(cy-r)+' '+cx+' '+(cy-r)+' c '+(cx+k)+' '+(cy-r)+' '+(cx+r)+' '+(cy-k)+' '+(cx+r)+' '+cy+' c S'); };
     const txt = (x,top,size,value,bold=false,fill='0.12 0.16 0.23') => {
         ops.push(fill+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+(H-top-size)+' Tm ('+hotelPdfEscape(value)+') Tj ET');
     };
@@ -135,34 +144,38 @@ function createHotelInvoicePdf(order) {
     txt(54,278,8,addressLines[0]||'-',false,'0.39 0.45 0.54');
     // Guest and stay details
     txt(40,328,10,'RESERVATION DETAILS',true,'0.12 0.24 0.40');
-    rect(36,350,523,158,color(255,255,255));
+    rect(36,350,523,190,color(255,255,255));
     const guest=[order.holder?.firstName,order.holder?.lastName].filter(Boolean).join(' ')||'-';
     const room=order.room?.name||'-';
     const details=[
-      [54,374,'GUEST NAME',guest],[315,374,'EMAIL',order.holder?.email||'-'],
-      [54,424,'CHECK-IN',order.stay?.checkin||'-'],[315,424,'CHECK-OUT',order.stay?.checkout||'-'],
-      [54,474,'ROOM TYPE',room],[315,474,'DURATION / ROOMS',nights+' night(s) / '+(order.stay?.rooms||1)+' room(s)']
+      [54,370,'GUEST NAME',guest],[315,370,'EMAIL',order.holder?.email||'-'],
+      [54,412,'PHONE NUMBER',order.holder?.phone||'-'],[315,412,'CHECK-IN',order.stay?.checkin||'-'],
+      [54,454,'CHECK-OUT',order.stay?.checkout||'-'],[315,454,'DURATION / ROOMS',nights+' night(s) / '+(order.stay?.rooms||1)+' room(s)'],
+      [54,496,'ROOM TYPE',room]
     ];
     for(const [x,top,label,value] of details){txt(x,top,7,label,true,'0.43 0.49 0.57');for(const [j,row] of wrap(value,31).slice(0,2).entries())txt(x,top+13+j*12,9,row,true);}
-    // Booking reference block
-    rect(36,530,523,91,color(239,244,250));
-    txt(54,546,8,'BOOKING REFERENCE',true,'0.25 0.37 0.52');
-    txt(54,568,7,'BOOKING ID',true,'0.43 0.49 0.57');
-    txt(54,583,9,booking.bookingId||'-',true);
-    txt(315,568,7,'CONFIRMATION CODE',true,'0.43 0.49 0.57');
-    txt(315,583,9,booking.hotelConfirmationCode||'-',true);
-    // Amount summary
-    rect(36,642,523,102,color(255,255,255));
-    txt(54,660,8,'PAYMENT SUMMARY',true,'0.36 0.43 0.52');
-    txt(54,686,10,'Hotel reservation',false);
-    txt(430,684,10,(order.currency||'IDR')+' '+money,true);
-    line(54,708,541,708,color(0.85,0.88,0.92),0.7);
-    txt(54,718,11,'TOTAL PAID',true,'0.12 0.24 0.40');
-    txt(405,716,15,(order.currency||'IDR')+' '+money,true,color(0.10,0.43,0.30));
-    rect(36,764,523,35,color(222,245,233));
-    txt(54,775,10,'TWIDY SHOP  •  PAID  •  RECEIPT',true,color(0.10,0.43,0.30));
-    txt(40,814,8,'If you have any questions, please contact us',false,'0.36 0.43 0.52');
-    txt(40,827,8,'Email: twidy@outlook.jp   Phone: 628970108026',false,'0.36 0.43 0.52');
+    rect(36,552,523,78,color(239,244,250));
+    txt(54,565,8,'BOOKING REFERENCE',true,'0.25 0.37 0.52');
+    txt(54,585,7,'BOOKING ID',true,'0.43 0.49 0.57');
+    txt(54,599,9,booking.bookingId||'-',true);
+    txt(315,585,7,'CONFIRMATION CODE',true,'0.43 0.49 0.57');
+    txt(315,599,9,booking.hotelConfirmationCode||'-',true);
+    rect(36,644,523,82,color(255,255,255));
+    txt(54,655,8,'PAYMENT SUMMARY',true,'0.36 0.43 0.52');
+    txt(54,676,10,'Hotel reservation',false);
+    txt(430,674,10,(order.currency||'IDR')+' '+money,true);
+    line(54,694,541,694,color(0.85,0.88,0.92),0.7);
+    txt(54,703,11,'TOTAL PAID',true,'0.12 0.24 0.40');
+    txt(405,701,15,(order.currency||'IDR')+' '+money,true,color(0.10,0.43,0.30));
+    // Centered double-ring PAID stamp.
+    circle(297.5,758,31,color(0.08,0.42,0.27),2.2);
+    circle(297.5,758,26,color(0.08,0.42,0.27),0.8);
+    txt(276,735,8,'TWIDY SHOP',true,color(0.08,0.42,0.27));
+    txt(272,748,20,'PAID',true,color(0.08,0.42,0.27));
+    txt(267,773,7,'RECEIPT - LUNAS',true,color(0.08,0.42,0.27));
+    txt(218,800,8,'If you have any questions, please contact us',false,'0.36 0.43 0.52');
+    txt(183,814,8,'Email: twidy@outlook.jp   Phone: 628970108026',false,'0.36 0.43 0.52');
+    txt(265,828,8,'twidyshop.my.id',true,'0.12 0.16 0.23');
     const stream=ops.join('\n');
     const objects=[
       '<< /Type /Catalog /Pages 2 0 R >>',
@@ -194,7 +207,7 @@ async function sendHotelInvoiceEmail(order) {
         const bookingId = receiptEscape(order.booking?.bookingId || '-');
         const confirmation = receiptEscape(order.booking?.hotelConfirmationCode || '-');
         const pdf = createHotelInvoicePdf(order);
-        const html = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px"><div style="text-align:center;padding:8px 0 18px"><div style="font-size:25px;font-weight:800;letter-spacing:2px;color:#2563eb">TWIDY SHOP</div><div style="font-size:12px;color:#64748b">Hotel reservation invoice</div></div><div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px"><div style="text-align:center;color:#15803d;font-weight:900;letter-spacing:2px">PAID · BOOKING CONFIRMED</div><h2 style="text-align:center">INVOICE ' + invoiceNo + '</h2><p>Terima kasih telah memesan hotel melalui TwidyShop. Invoice PDF terlampir pada email ini.</p><p><strong>Hotel:</strong> ' + hotelName + '<br><strong>Booking ID:</strong> ' + bookingId + '<br><strong>Confirmation code:</strong> ' + confirmation + '<br><strong>Check-in:</strong> ' + receiptEscape(order.stay?.checkin || '-') + '<br><strong>Check-out:</strong> ' + receiptEscape(order.stay?.checkout || '-') + '<br><strong>Total:</strong> ' + receiptEscape(order.currency || 'IDR') + ' ' + Number(order.amount || 0).toLocaleString('id-ID') + '</p><p style="font-size:12px;color:#64748b">Simpan invoice PDF terlampir sebagai bukti pembayaran dan reservasi.</p></div><p style="font-size:12px;line-height:1.6;color:#64748b;text-align:center;margin-top:18px">If you have any questions, please contact us<br>Email: twidy@outlook.jp · Phone: 628970108026</p></div>';
+        const html = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px"><div style="text-align:center;padding:8px 0 18px"><div style="font-size:25px;font-weight:800;letter-spacing:2px;color:#2563eb">TWIDY SHOP</div><div style="font-size:12px;color:#64748b">Hotel reservation invoice</div></div><div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px"><div style="text-align:center;color:#15803d;font-weight:900;letter-spacing:2px">PAID · BOOKING CONFIRMED</div><h2 style="text-align:center">INVOICE ' + invoiceNo + '</h2><p>Terima kasih telah memesan hotel melalui TwidyShop. Invoice PDF terlampir pada email ini.</p><p><strong>Hotel:</strong> ' + hotelName + '<br><strong>Guest:</strong> ' + receiptEscape([order.holder?.firstName, order.holder?.lastName].filter(Boolean).join(' ') || '-') + '<br><strong>Phone:</strong> ' + receiptEscape(order.holder?.phone || '-') + '<br><strong>Booking ID:</strong> ' + bookingId + '<br><strong>Confirmation code:</strong> ' + confirmation + '<br><strong>Check-in:</strong> ' + receiptEscape(order.stay?.checkin || '-') + '<br><strong>Check-out:</strong> ' + receiptEscape(order.stay?.checkout || '-') + '<br><strong>Total:</strong> ' + receiptEscape(order.currency || 'IDR') + ' ' + Number(order.amount || 0).toLocaleString('id-ID') + '</p><p style="font-size:12px;color:#64748b">Simpan invoice PDF terlampir sebagai bukti pembayaran dan reservasi.</p></div><p style="font-size:12px;line-height:1.6;color:#64748b;text-align:center;margin-top:18px">If you have any questions, please contact us<br>Email: twidy@outlook.jp · Phone: 628970108026</p></div>';
         await axios.post('https://api.resend.com/emails', {
             from: 'Twidy Shop <noreply@twidyshop.my.id>',
             to: email,
@@ -223,7 +236,7 @@ function hotelOrderPublicView(order) {
         token: order.token, status: order.status, paymentStatus: order.paymentStatus || 'PENDING',
         invoiceEmailSentAt: order.invoiceEmailSentAt || null, hotel: order.hotel, stay: order.stay,
         room: order.room, rooms: order.room?.rooms || [], amount: order.amount, currency: order.currency,
-        holder: order.holder ? { firstName: order.holder.firstName, lastName: order.holder.lastName, email: order.holder.email } : null,
+        holder: order.holder ? { firstName: order.holder.firstName, lastName: order.holder.lastName, email: order.holder.email, phone: order.holder.phone || '' } : null,
         guests: Array.isArray(order.guests) ? order.guests.map(g => ({ firstName: g.firstName, lastName: g.lastName, occupancyNumber: g.occupancyNumber })) : [],
         booking: order.booking ? {
             bookingId: order.booking.bookingId, hotelConfirmationCode: order.booking.hotelConfirmationCode,
@@ -1832,17 +1845,18 @@ app.post('/api/hotels/prebook', async (req, res) => {
     const firstName = String(holder.firstName || '').trim().slice(0, 80);
     const lastName = String(holder.lastName || '').trim().slice(0, 80);
     const email = String(holder.email || '').trim().slice(0, 160);
+    const phone = normalizeHotelPhone(holder.phone);
     const hotel = req.body?.hotel || {};
     const stay = req.body?.stay || {};
     const room = req.body?.room || {};
     const roomList = Array.isArray(room.rooms) ? room.rooms.slice(0, 3) : [];
     const occupancies = Array.isArray(stay.occupancies) ? stay.occupancies.slice(0, 3) : [{ adults: Number(stay.adults) || 2, children: [] }];
-    if (!offerId || offerId.length > 5000 || !firstName || !lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !roomList.length || roomList.length !== occupancies.length) {
-        return res.status(400).json({ success: false, message: 'Nama dan email pemesan harus diisi dengan benar.' });
+    if (!offerId || offerId.length > 5000 || !firstName || !lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !phone || !roomList.length || roomList.length !== occupancies.length) {
+        return res.status(400).json({ success: false, message: 'Nama, email, dan nomor HP pemesan harus diisi dengan benar.' });
     }
     try {
         const response = await axios.post(NUITEE_BOOK_BASE + '/rates/prebook?timeout=120', {
-            offerId, usePaymentSdk: true, booker: { firstName, lastName, email }
+            offerId, usePaymentSdk: true, booker: { firstName, lastName, email, phone }
         }, nuiteeRequestConfig(cfg.apiKey, 130000));
         const data = response.data?.data || {};
         if (!data.prebookId || !data.transactionId || !data.secretKey) throw new Error('Nuitee tidak mengembalikan data sesi pembayaran lengkap.');
@@ -1853,7 +1867,7 @@ app.post('/api/hotels/prebook', async (req, res) => {
         const order = {
             token, status: 'PAYMENT_PENDING', environment: cfg.environment,
             prebookId: data.prebookId, transactionId: data.transactionId, secretKey: data.secretKey,
-            holder: { firstName, lastName, email },
+            holder: { firstName, lastName, email, phone },
             paymentStatus: 'PENDING',
             invoiceEmailSentAt: null,
             guests: occupancies.map((occupancy, index) => ({ occupancyNumber: index + 1, firstName, lastName, email })),
