@@ -1811,7 +1811,7 @@ app.post('/api/hotels/search', async (req, res) => {
     const rooms = occupancies.length, adults = occupancies.reduce((sum, room) => sum + room.adults, 0);
     if (!rooms || rawOccupancies.length > 3) return res.status(400).json({ success: false, message: 'Pilih 1 sampai 3 kamar.' });
     const dateOk = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'));
-    if ((!cityName && !placeId) || (placeId && !/^[A-Za-z0-9_-]{10,300}$/.test(placeId)) || !/^[A-Z]{2}$/.test(countryCode) || !dateOk(checkin) || !dateOk(checkout) ||
+    if ((!cityName && !placeId) || (placeId && !/^[A-Za-z0-9_-]{10,300}$/.test(placeId)) || (!placeId && !/^[A-Z]{2}$/.test(countryCode)) || !dateOk(checkin) || !dateOk(checkout) ||
         new Date(checkout) <= new Date(checkin) || new Date(checkin) < new Date(new Date().toISOString().slice(0, 10))) {
         return res.status(400).json({ success: false, message: 'Tujuan atau tanggal menginap tidak valid.' });
     }
