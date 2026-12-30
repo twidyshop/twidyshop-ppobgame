@@ -1832,7 +1832,7 @@ app.get('/api/hotels/places', async (req, res) => {
 
 app.post('/api/hotels/search', async (req, res) => {
     const cfg = getNuiteeConfig();
-    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi. Admin perlu mengisi NUITEE_API_KEY dan NUITEE_ENV=sandbox.' });
+    if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi. Periksa NUITEE_API_KEY dan NUITEE_ENV.' });
     const cityName = String(req.body?.cityName || '').trim().slice(0, 100);
     const placeId = String(req.body?.placeId || '').trim();
     const countryCode = String(req.body?.countryCode || 'ID').trim().toUpperCase();
