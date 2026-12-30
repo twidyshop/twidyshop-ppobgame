@@ -37,6 +37,14 @@ const baggageText=value=>{
  }
  return 'Detail bagasi belum tersedia';
 };
+const cabinText=j=>{
+ const fares=Array.isArray(j?.segmentFares)?j.segmentFares:[];
+ const values=[...new Set(fares.map(x=>String(x?.cabin||x?.cabinClass||'').trim()).filter(Boolean))];
+ if(values.length)return values.join(' / ');
+ const raw=String(j?.fare?.cabin||j?.fare?.cabinClass||j?.fare?.family||'').trim();
+ if(raw)return raw;
+ return 'Kelas sesuai pilihan pencarian';
+};
 const fareName=value=>typeof value==='string'?value:(value?.family||value?.name||value?.brand||'Pilihan tarif');
 const time=v=>{if(!v)return '--:--';const d=new Date(v);return Number.isNaN(d.getTime())?String(v).slice(11,16):d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',hour12:false});};
 const dateText=v=>{if(!v)return '';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});};
