@@ -165,7 +165,7 @@ async function sendHotelInvoiceEmail(order) {
     const resendKey = process.env.RESEND_API_KEY;
     const email = String(order?.holder?.email || '').trim().toLowerCase();
     const token = String(order?.token || '');
-    if (!resendKey || !token || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return false;
+    if (!resendKey || !token || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
     if (String(order.status || '').toUpperCase() !== 'CONFIRMED' || order.invoiceEmailSentAt || hotelInvoiceInFlight.has(token)) return false;
     hotelInvoiceInFlight.add(token);
     try {
@@ -1895,6 +1895,22 @@ app.post('/api/hotels/complete', async (req, res) => {
         console.error('[Nuitee Hotel Book]', error.response?.status || '', detail || error.message);
         return res.status(202).json({ success: false, message: order.publicError, order: hotelOrderPublicView(order) });
     }
+});
+
+app.get('/api/hotels/invoice/:token', (req, res) => {
+    const token = String(req.params.token || '').toLowerCase();
+    if (!/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi invoice tidak valid.' });
+    const order = readHotelOrders().find(item => String(item.token || '').toLowerCase() === token);
+    if (!order) return res.status(404).json({ success: false, message: 'Pesanan hotel tidak ditemukan.' });
+    if (String(order.status || '').toUpperCase() !== 'CONFIRMED' || !order.booking) {
+        return res.status(409).json({ success: false, message: 'Invoice dapat dicetak setelah reservasi hotel terkonfirmasi.' });
+    }
+    const invoiceNo = 'TSH-' + token.slice(0, 12).toUpperCase();
+    const pdf = createHotelInvoicePdf(order);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="Invoice-TwidyShop-' + invoiceNo + '.pdf"');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).send(pdf);
 });
 
 app.get('/api/hotels/order/:token', async (req, res) => {
