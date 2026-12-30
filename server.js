@@ -97,68 +97,88 @@ function hotelPdfEscape(value) {
         .replace(/[^\x20-\x7E]/g, ' ').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 function createHotelInvoicePdf(order) {
+    const W = 595, H = 842;
     const nights = Math.max(1, Math.round((new Date(order.stay?.checkout) - new Date(order.stay?.checkin)) / 86400000) || 1);
     const invoiceNo = 'TSH-' + String(order.token || '').slice(0, 12).toUpperCase();
     const booking = order.booking || {};
-    const lines = [
-        'TWIDY SHOP',
-        'HOTEL RESERVATION INVOICE',
-        'Invoice No: ' + invoiceNo,
-        'Invoice Date: ' + new Date(order.createdAt || Date.now()).toLocaleDateString('en-GB', { timeZone: 'Asia/Jakarta' }),
-        ' ',
-        'BILLED FOR HOTEL RESERVATION',
-        'Hotel: ' + (order.hotel?.name || 'Hotel'),
-        'Address: ' + (order.hotel?.address || '-'),
-        ' ',
-        'RESERVATION DETAILS',
-        'Guest: ' + [order.holder?.firstName, order.holder?.lastName].filter(Boolean).join(' '),
-        'Email: ' + (order.holder?.email || '-'),
-        'Check-in: ' + (order.stay?.checkin || '-'),
-        'Check-out: ' + (order.stay?.checkout || '-'),
-        'Duration: ' + nights + ' night(s)',
-        'Rooms: ' + (order.stay?.rooms || 1),
-        'Room type: ' + (order.room?.name || '-'),
-        'Meal plan: ' + (order.room?.boardName || '-'),
-        'Booking ID: ' + (booking.bookingId || '-'),
-        'Confirmation code: ' + (booking.hotelConfirmationCode || '-'),
-        ' ',
-        'TOTAL PAID: ' + (order.currency || 'IDR') + ' ' + Number(order.amount || 0).toLocaleString('en-US'),
-        ' ',
-        'TWIDY SHOP - PAID - RECEIPT',
-        'PAYMENT STATUS: ' + (order.paymentStatus || 'PAID'),
-        'BOOKING STATUS: ' + (order.status || '-'),
-        ' ',
-        'If you have any questions, please contact us',
-        'Email: twidy@outlook.jp   Phone: 628970108026',
-        'twidyshop.my.id'
+    const money = Number(order.amount || 0).toLocaleString('en-US');
+    const ops = [];
+    const color = (r,g,b) => [r/255,g/255,b/255].map(v=>v.toFixed(3)).join(' ');
+    const rect = (x,top,w,h,fill) => ops.push(fill+' rg '+x+' '+(H-top-h)+' '+w+' '+h+' re f');
+    const line = (x1,top1,x2,top2,stroke,width=1) => ops.push(stroke+' RG '+width+' w '+x1+' '+(H-top1)+' m '+x2+' '+(H-top2)+' l S');
+    const txt = (x,top,size,value,bold=false,fill='0.12 0.16 0.23') => {
+        ops.push(fill+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+(H-top-size)+' Tm ('+hotelPdfEscape(value)+') Tj ET');
+    };
+    const wrap = (value,max=62) => {
+        const words=String(value||'-').split(/\s+/); const rows=[]; let row='';
+        for(const word of words){if((row+' '+word).trim().length>max&&row){rows.push(row);row=word;}else row=(row+' '+word).trim();}
+        if(row)rows.push(row); return rows;
+    };
+    rect(0,0,W,H,color(248,250,252));
+    rect(0,0,W,174,color(17,34,61));
+    rect(0,166,W,8,color(44,116,210));
+    txt(42,38,25,'TWIDY SHOP',true,'1 1 1');
+    txt(43,72,9,'HOTEL RESERVATION',false,'0.76 0.83 0.92');
+    txt(42,112,20,'INVOICE',true,'1 1 1');
+    txt(42,140,9,'PAID  |  BOOKING CONFIRMED',true,'0.52 0.91 0.72');
+    txt(375,48,9,'INVOICE NUMBER',true,'0.70 0.78 0.88');
+    txt(375,66,12,invoiceNo,true,'1 1 1');
+    txt(375,96,9,'INVOICE DATE',true,'0.70 0.78 0.88');
+    txt(375,114,11,new Date(order.createdAt||Date.now()).toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta'}),true,'1 1 1');
+    // Hotel identity panel
+    rect(36,198,523,104,color(255,255,255));
+    txt(54,215,8,'HOTEL',true,'0.36 0.43 0.52');
+    let y=236;
+    const hotelLines=wrap(order.hotel?.name||'Hotel',52);
+    for(const row of hotelLines.slice(0,2)){txt(54,y,15,row,true);y+=19;}
+    const addressLines=wrap(order.hotel?.address||'-',75);
+    txt(54,278,8,addressLines[0]||'-',false,'0.39 0.45 0.54');
+    // Guest and stay details
+    txt(40,328,10,'RESERVATION DETAILS',true,'0.12 0.24 0.40');
+    rect(36,350,523,158,color(255,255,255));
+    const guest=[order.holder?.firstName,order.holder?.lastName].filter(Boolean).join(' ')||'-';
+    const room=order.room?.name||'-';
+    const details=[
+      [54,374,'GUEST NAME',guest],[315,374,'EMAIL',order.holder?.email||'-'],
+      [54,424,'CHECK-IN',order.stay?.checkin||'-'],[315,424,'CHECK-OUT',order.stay?.checkout||'-'],
+      [54,474,'ROOM TYPE',room],[315,474,'DURATION / ROOMS',nights+' night(s) / '+(order.stay?.rooms||1)+' room(s)']
     ];
-    const wrapped = [];
-    for (const line of lines) {
-        if (!line) { wrapped.push(''); continue; }
-        for (let i = 0; i < line.length; i += 82) wrapped.push(line.slice(i, i + 82));
-    }
-    const commands = ['BT', '/F1 10 Tf', '48 794 Td', '14 TL'];
-    for (const line of wrapped) commands.push('(' + hotelPdfEscape(line) + ') Tj', 'T*');
-    commands.push('ET');
-    const stream = commands.join('\n');
-    const objects = [
-        '<< /Type /Catalog /Pages 2 0 R >>',
-        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-        '<< /Length ' + Buffer.byteLength(stream, 'ascii') + ' >>\nstream\n' + stream + '\nendstream'
+    for(const [x,top,label,value] of details){txt(x,top,7,label,true,'0.43 0.49 0.57');for(const [j,row] of wrap(value,31).slice(0,2).entries())txt(x,top+13+j*12,9,row,true);}
+    // Booking reference block
+    rect(36,530,523,91,color(239,244,250));
+    txt(54,546,8,'BOOKING REFERENCE',true,'0.25 0.37 0.52');
+    txt(54,568,7,'BOOKING ID',true,'0.43 0.49 0.57');
+    txt(54,583,9,booking.bookingId||'-',true);
+    txt(315,568,7,'CONFIRMATION CODE',true,'0.43 0.49 0.57');
+    txt(315,583,9,booking.hotelConfirmationCode||'-',true);
+    // Amount summary
+    rect(36,642,523,102,color(255,255,255));
+    txt(54,660,8,'PAYMENT SUMMARY',true,'0.36 0.43 0.52');
+    txt(54,686,10,'Hotel reservation',false);
+    txt(430,684,10,(order.currency||'IDR')+' '+money,true);
+    line(54,708,541,708,color(0.85,0.88,0.92),0.7);
+    txt(54,718,11,'TOTAL PAID',true,'0.12 0.24 0.40');
+    txt(405,716,15,(order.currency||'IDR')+' '+money,true,color(0.10,0.43,0.30));
+    rect(36,764,523,35,color(222,245,233));
+    txt(54,775,10,'TWIDY SHOP  •  PAID  •  RECEIPT',true,color(0.10,0.43,0.30));
+    txt(40,814,8,'If you have any questions, please contact us',false,'0.36 0.43 0.52');
+    txt(40,827,8,'Email: twidy@outlook.jp   Phone: 628970108026',false,'0.36 0.43 0.52');
+    const stream=ops.join('\n');
+    const objects=[
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
+      '<< /Length '+Buffer.byteLength(stream,'ascii')+' >>\nstream\n'+stream+'\nendstream'
     ];
-    let pdf = '%PDF-1.4\n';
-    const offsets = [0];
-    for (let i = 0; i < objects.length; i++) {
-        offsets.push(Buffer.byteLength(pdf, 'ascii'));
-        pdf += (i + 1) + ' 0 obj\n' + objects[i] + '\nendobj\n';
-    }
-    const xref = Buffer.byteLength(pdf, 'ascii');
-    pdf += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
-    for (let i = 1; i < offsets.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
-    pdf += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
-    return Buffer.from(pdf, 'ascii');
+    let pdf='%PDF-1.4\n'; const offsets=[0];
+    for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(pdf,'ascii'));pdf+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
+    const xref=Buffer.byteLength(pdf,'ascii');
+    pdf+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+    for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
+    pdf+='trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+    return Buffer.from(pdf,'ascii');
 }
 const hotelInvoiceInFlight = new Set();
 async function sendHotelInvoiceEmail(order) {
@@ -1032,6 +1052,9 @@ function publicOtpTransactions(matches) {
             ? (t.sn || (t.is_digital ? 'Produk berhasil diproses. Periksa email konfirmasi pembelian.' : '-'))
             : (t.status === 'UNPAID' ? 'Menunggu pembayaran. Selesaikan pembayaran untuk menerima produk.' : '-'),
         created_at: t.created_at,
+        hotel_order: Boolean(t.hotel_order),
+        payment_status: t.payment_status || null,
+        invoice_email_sent_at: t.invoice_email_sent_at || null,
         identifier_lookup: true
     }));
 }
