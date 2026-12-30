@@ -1974,7 +1974,16 @@ app.post('/api/hotels/prebook', async (req, res) => {
         const cachedOffer = nuiteeOfferPolicyCache.get(offerId);
         if (cachedOffer && cachedOffer.expiresAt < Date.now()) nuiteeOfferPolicyCache.delete(offerId);
         const prebookRates = (Array.isArray(data.roomTypes) ? data.roomTypes : []).flatMap(roomType => Array.isArray(roomType.rates) ? roomType.rates : []);
-        const trustedPolicyRates = prebookRates.length ? prebookRates : (cachedOffer?.rooms || []);
+        const trustedPolicyRates = roomList.map((_, index) => {
+            const live = prebookRates[index] || {}, cached = cachedOffer?.rooms?.[index] || {};
+            return {
+                ...cached, ...live,
+                cancellationPolicies: live.cancellationPolicies || cached.cancellationPolicies || null,
+                amount: live.retailRate?.total?.[0]?.amount ?? live.amount ?? cached.amount ?? 0,
+                currency: live.retailRate?.total?.[0]?.currency || live.currency || cached.currency || currency,
+                refundableTag: live.cancellationPolicies?.refundableTag || cached.refundableTag || ''
+            };
+        });
         const token = crypto.randomBytes(24).toString('hex');
         const price = Number(data.price || data.retailRate?.total?.[0]?.amount || data.roomTypes?.[0]?.rates?.[0]?.retailRate?.total?.[0]?.amount);
         const currency = String(data.currency || data.roomTypes?.[0]?.rates?.[0]?.retailRate?.total?.[0]?.currency || 'IDR');
