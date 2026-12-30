@@ -1721,21 +1721,43 @@ app.post('/api/hotels/search', async (req, res) => {
     }
     try {
         const config = nuiteeRequestConfig(cfg.apiKey, 25000);
+        // Ambil katalog yang lebih luas agar hotel budget/homestay tidak terlewat.
+        // Nuitee mendukung pagination pada /data/hotels; batas ini mengambil hingga 600 kandidat.
         const hotelListResponse = await axios.get(NUITEE_SEARCH_BASE + '/data/hotels', {
-            ...config, params: { countryCode, cityName, offset: 0, limit: 40, timeout: 12 }
+            ...config, params: { countryCode, cityName, offset: 0, limit: 600, timeout: 12 }
         });
         if (hotelListResponse.data?.error) throw new Error(hotelListResponse.data.error.message || hotelListResponse.data.error.description || 'Hotel data tidak tersedia.');
         const hotelList = Array.isArray(hotelListResponse.data?.data) ? hotelListResponse.data.data : [];
         if (!hotelList.length) return res.json({ success: true, data: [], message: 'Belum ada hotel yang cocok di tujuan tersebut.' });
-        const hotelIds = hotelList.map(h => String(h.id || h.hotelId || '')).filter(Boolean).slice(0, 40);
+        const hotelIds = [...new Set(hotelList.map(h => String(h.id || h.hotelId || '')).filter(Boolean))];
         const facilityNames = await getNuiteeFacilityNames(config);
         const sessionId = crypto.randomBytes(16).toString('hex');
-        const ratesResponse = await axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
-            hotelIds, occupancies, currency: 'IDR', guestNationality: 'ID',
-            checkin, checkout, timeout: 12, roomMapping: true, maxRatesPerHotel: 8, sessionId
-        }, config);
-        if (ratesResponse.data?.error) throw new Error(ratesResponse.data.error.message || ratesResponse.data.error.description || 'Tidak ada rate hotel yang tersedia.');
-        const rateRows = Array.isArray(ratesResponse.data?.data) ? ratesResponse.data.data : [];
+
+        // Nuitee merekomendasikan sekitar 200 hotel per rate request.
+        // Ambil rate listing secukupnya (harga termurah per hotel), lalu detail lengkap
+        // tetap diminta ketika pelanggan membuka hotel tertentu.
+        const hotelIdBatches = [];
+        for (let i = 0; i < hotelIds.length; i += 200) hotelIdBatches.push(hotelIds.slice(i, i + 200));
+        const rateBatchResults = await Promise.allSettled(hotelIdBatches.map(async batch => {
+            const response = await axios.post(NUITEE_SEARCH_BASE + '/hotels/rates', {
+                hotelIds: batch, occupancies, currency: 'IDR', guestNationality: 'ID',
+                checkin, checkout, timeout: 12, roomMapping: true,
+                maxRatesPerHotel: Math.max(1, rooms), sessionId
+            }, config);
+            if (response.data?.error) throw new Error(response.data.error.message || response.data.error.description || 'Rate hotel tidak tersedia.');
+            return Array.isArray(response.data?.data) ? response.data.data : [];
+        }));
+        const rateRows = rateBatchResults
+            .filter(result => result.status === 'fulfilled')
+            .flatMap(result => result.value);
+        const failedRateBatches = rateBatchResults.filter(result => result.status === 'rejected');
+        if (!rateRows.length) {
+            const firstFailure = failedRateBatches[0]?.reason;
+            throw new Error(firstFailure?.response?.data?.error?.message || firstFailure?.message || 'Tidak ada rate hotel yang tersedia.');
+        }
+        if (failedRateBatches.length) {
+            console.warn('[Nuitee Hotel Search] Sebagian batch rate gagal:', failedRateBatches.length, 'dari', rateBatchResults.length);
+        }
         const rateMap = new Map(rateRows.map(row => [String(row.hotelId), row]));
         const hotels = hotelList.map(hotel => {
             const id = String(hotel.id || hotel.hotelId || '');
