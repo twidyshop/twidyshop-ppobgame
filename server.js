@@ -310,8 +310,8 @@ function hotelOrderPublicView(order) {
             refundType: order.booking.refundType || order.booking.refund_type || order.cancellation?.refundType || null
         } : null,
         cancellation: order.cancellation ? {
-            status: order.cancellation.status || null, cancellationFee: Number(order.cancellation.cancellationFee || 0),
-            refundAmount: Number(order.cancellation.refundAmount || 0), currency: order.cancellation.currency || order.currency || 'IDR',
+            status: order.cancellation.status || null, cancellationFee: order.cancellation.cancellationFee == null ? null : Number(order.cancellation.cancellationFee),
+            refundAmount: order.cancellation.refundAmount == null ? null : Number(order.cancellation.refundAmount), currency: order.cancellation.currency || order.currency || 'IDR',
             refundStatus: order.refundStatus || 'PENDING', requestedAt: order.cancellation.requestedAt || null,
             cancelledAt: order.cancellation.cancelledAt || null, refundedAt: order.cancellation.refundedAt || null,
             refundType: order.cancellation.refundType || null
@@ -2036,7 +2036,7 @@ app.get('/api/hotels/cancel-preview/:token',async(req,res)=>{
  const cfg=getNuiteeConfig();if(!cfg)return res.status(503).json({success:false,message:'Layanan hotel belum dikonfigurasi.'});
  const token=String(req.params.token||'').toLowerCase();if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
  const orders=readHotelOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan hotel tidak ditemukan.'});
- const order=orders[index];if(!order.booking?.bookingId)return res.status(409).json({success:false,message:'Booking ID Nuitee belum tersedia. Pesanan masih dalam proses konfirmasi.'});
+ const order=orders[index];if(order.environment!==cfg.environment)return res.status(409).json({success:false,message:'Environment booking berbeda dari konfigurasi Nuitee saat ini. Hubungi admin.'});if(!order.booking?.bookingId)return res.status(409).json({success:false,message:'Booking ID Nuitee belum tersedia. Pesanan masih dalam proses konfirmasi.'});
  try{
   const r=await axios.get(NUITEE_BOOK_BASE+'/bookings/'+encodeURIComponent(order.booking.bookingId),nuiteeRequestConfig(cfg.apiKey,20000)),b=r.data?.data||r.data||{};
   order.booking={...order.booking,...b};order.status=String(order.booking.status||order.status||'').toUpperCase().replace('CANCELED','CANCELLED');orders[index]=order;saveHotelOrders(orders);
@@ -2054,6 +2054,7 @@ app.post('/api/hotels/cancel/:token',async(req,res)=>{
  if(hotelCancellationInFlight.has(token))return res.status(409).json({success:false,message:'Permintaan pembatalan sedang diproses. Jangan kirim ulang.'});
  const orders=readHotelOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan hotel tidak ditemukan.'});
  const order=orders[index],status=String(order.status||'').toUpperCase().replace('CANCELED','CANCELLED');
+ if(order.environment!==cfg.environment)return res.status(409).json({success:false,message:'Environment booking berbeda dari konfigurasi Nuitee saat ini. Hubungi admin.'});
  if(['CANCELLED','CANCELLED_WITH_CHARGES'].includes(status))return res.json({success:true,alreadyCancelled:true,order:hotelOrderPublicView(order)});
  const quote=hotelCancellationQuotes.get(quoteId);if(!quote||quote.token!==token||quote.expiresAt<Date.now())return res.status(409).json({success:false,message:'Pratinjau pembatalan sudah kedaluwarsa. Periksa ulang estimasi sebelum melanjutkan.'});
  if(!order.booking?.bookingId||status!=='CONFIRMED')return res.status(409).json({success:false,message:'Hanya reservasi confirmed yang dapat diajukan pembatalan.'});
@@ -2120,16 +2121,31 @@ app.get('/api/hotels/order/:token', async (req, res) => {
             if (booking && typeof booking === 'object') {
                 order.booking = { ...order.booking, ...booking };
                 order.status = String(booking.status || order.status).toUpperCase().replace('CANCELED','CANCELLED');
-                const refunded = Number(booking.amountRefunded ?? booking.amount_refunded ?? order.cancellation?.refundAmount ?? 0);
+                const refundedRaw = booking.amountRefunded ?? booking.amount_refunded ?? order.cancellation?.refundAmount;
+                const refunded = refundedRaw == null ? null : Number(refundedRaw);
                 const refundedAt = booking.refundedAt || booking.refunded_at || order.cancellation?.refundedAt || null;
-                if (order.cancellation) {
-                    order.cancellation.refundAmount = Number.isFinite(refunded) ? refunded : order.cancellation.refundAmount;
-                    order.cancellation.refundedAt = refundedAt;
-                    order.cancellation.refundType = booking.refundType || booking.refund_type || order.cancellation.refundType;
-                    order.refundStatus = refundedAt ? 'REFUNDED' : refunded > 0 ? 'PROCESSING' : (order.refundStatus || 'NO_REFUND');
+                if (['CANCELLED','CANCELLED_WITH_CHARGES'].includes(order.status)) {
+                    const feeRaw = booking.cancellationFee ?? booking.cancellation_fee ?? order.cancellation?.cancellationFee;
+                    if (!order.cancellation) order.cancellation = {
+                        status: order.status, cancellationFee: feeRaw == null ? null : Number(feeRaw),
+                        refundAmount: refunded == null || !Number.isFinite(refunded) ? null : refunded,
+                        currency: booking.currency || order.currency || 'IDR',
+                        refundType: booking.refundType || booking.refund_type || null,
+                        requestedAt: booking.cancelledAt || booking.cancelled_at || null,
+                        cancelledAt: booking.cancelledAt || booking.cancelled_at || null,
+                        refundedAt
+                    };
+                    else {
+                        if (refunded != null && Number.isFinite(refunded)) order.cancellation.refundAmount = refunded;
+                        if (feeRaw != null) order.cancellation.cancellationFee = Number(feeRaw);
+                        order.cancellation.refundedAt = refundedAt;
+                        order.cancellation.refundType = booking.refundType || booking.refund_type || order.cancellation.refundType;
+                    }
+                    order.refundStatus = refundedAt ? 'REFUNDED' : refunded != null && refunded > 0 ? 'PROCESSING' : feeRaw === 0 ? 'NO_REFUND' : (order.refundStatus || 'PENDING');
                 }
                 orders[index] = order; saveHotelOrders(orders);
                 if (order.status === 'CONFIRMED') await sendHotelInvoiceEmail(order);
+                if (['CANCELLED','CANCELLED_WITH_CHARGES'].includes(order.status) && order.cancellation) await sendHotelCancellationEmail(order);
                 if (['CANCELLED','CANCELLED_WITH_CHARGES'].includes(order.status) && order.cancellation) await sendHotelCancellationEmail(order);
             }
         } catch (error) { console.warn('[Nuitee Hotel Booking Refresh]', error.response?.status || '', error.message); }
