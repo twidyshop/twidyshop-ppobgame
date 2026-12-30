@@ -1779,10 +1779,30 @@ app.get('/api/hotels/config', (req, res) => {
     res.json({ enabled: Boolean(cfg), environment: cfg?.environment || 'not_configured', currency: 'IDR' });
 });
 
+// Autocomplete tujuan hotel melalui Nuitee Places. API key tetap berada di server.
+const nuiteePlaceSuggestionsCache = new Map();
+app.get('/api/hotels/places', async (req, res) => {
+ const cfg=getNuiteeConfig(); if(!cfg)return res.status(503).json({success:false,message:'Layanan hotel belum dikonfigurasi.'});
+ const textQuery=String(req.query?.q||'').trim().replace(/\s+/g,' ').slice(0,100);
+ if(textQuery.length<2)return res.json({success:true,data:[]});
+ const cacheKey=textQuery.toLocaleLowerCase('id-ID'),cached=nuiteePlaceSuggestionsCache.get(cacheKey);
+ if(cached&&Date.now()-cached.at<300000)return res.json({success:true,data:cached.data});
+ try{
+  const response=await axios.get(NUITEE_SEARCH_BASE+'/data/places',{...nuiteeRequestConfig(cfg.apiKey,12000),params:{textQuery,type:'locality',language:'id',timeout:8}});
+  if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Places tidak tersedia.');
+  const rows=Array.isArray(response.data?.data)?response.data.data:[];
+  const data=rows.filter(p=>p&&p.placeId&&p.displayName).slice(0,8).map(p=>({placeId:String(p.placeId),displayName:String(p.displayName),formattedAddress:String(p.formattedAddress||''),types:Array.isArray(p.types)?p.types.slice(0,12):[]}));
+  nuiteePlaceSuggestionsCache.set(cacheKey,{at:Date.now(),data});
+  if(nuiteePlaceSuggestionsCache.size>300)nuiteePlaceSuggestionsCache.delete(nuiteePlaceSuggestionsCache.keys().next().value);
+  return res.json({success:true,data});
+ }catch(error){console.warn('[Nuitee Places]',error.response?.status||'',error.response?.data?.error?.message||error.message);return res.status(502).json({success:false,message:'Saran kota sedang tidak tersedia. Coba lagi sebentar.'});}
+});
+
 app.post('/api/hotels/search', async (req, res) => {
     const cfg = getNuiteeConfig();
     if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi. Admin perlu mengisi NUITEE_API_KEY dan NUITEE_ENV=sandbox.' });
     const cityName = String(req.body?.cityName || '').trim().slice(0, 100);
+    const placeId = String(req.body?.placeId || '').trim();
     const countryCode = String(req.body?.countryCode || 'ID').trim().toUpperCase();
     const checkin = String(req.body?.checkin || '');
     const checkout = String(req.body?.checkout || '');
@@ -1791,7 +1811,7 @@ app.post('/api/hotels/search', async (req, res) => {
     const rooms = occupancies.length, adults = occupancies.reduce((sum, room) => sum + room.adults, 0);
     if (!rooms || rawOccupancies.length > 3) return res.status(400).json({ success: false, message: 'Pilih 1 sampai 3 kamar.' });
     const dateOk = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'));
-    if (!cityName || !/^[A-Z]{2}$/.test(countryCode) || !dateOk(checkin) || !dateOk(checkout) ||
+    if ((!cityName && !placeId) || (placeId && !/^[A-Za-z0-9_-]{10,300}$/.test(placeId)) || !/^[A-Z]{2}$/.test(countryCode) || !dateOk(checkin) || !dateOk(checkout) ||
         new Date(checkout) <= new Date(checkin) || new Date(checkin) < new Date(new Date().toISOString().slice(0, 10))) {
         return res.status(400).json({ success: false, message: 'Tujuan atau tanggal menginap tidak valid.' });
     }
@@ -1800,7 +1820,7 @@ app.post('/api/hotels/search', async (req, res) => {
         // Ambil katalog yang lebih luas agar hotel budget/homestay tidak terlewat.
         // Nuitee mendukung pagination pada /data/hotels; batas ini mengambil hingga 600 kandidat.
         const hotelListResponse = await axios.get(NUITEE_SEARCH_BASE + '/data/hotels', {
-            ...config, params: { countryCode, cityName, offset: 0, limit: 600, timeout: 12 }
+            ...config, params: { ...(placeId ? { placeId } : { countryCode, cityName }), offset: 0, limit: 600, timeout: 12 }
         });
         if (hotelListResponse.data?.error) throw new Error(hotelListResponse.data.error.message || hotelListResponse.data.error.description || 'Hotel data tidak tersedia.');
         const hotelList = Array.isArray(hotelListResponse.data?.data) ? hotelListResponse.data.data : [];
@@ -1862,7 +1882,7 @@ app.post('/api/hotels/search', async (req, res) => {
                 offerCount: offers.length
             };
         }).filter(Boolean).sort((a, b) => a.minPrice - b.minPrice);
-        return res.json({ success: true, data: hotels, stay: { checkin, checkout, adults, rooms, occupancies, sessionId, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
+        return res.json({ success: true, data: hotels, stay: { cityName, placeId: placeId || null, countryCode, checkin, checkout, adults, rooms, occupancies, sessionId, nights: Math.round((new Date(checkout) - new Date(checkin)) / 86400000) } });
     } catch (error) {
         const detail = error.response?.data?.error?.message || error.response?.data?.message || error.response?.data?.error?.description;
         console.error('[Nuitee Hotel Search]', error.response?.status || '', detail || error.message);
