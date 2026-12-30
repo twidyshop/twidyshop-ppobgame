@@ -137,6 +137,29 @@
             cursor: not-allowed !important;
             box-shadow: none !important;
         }
+
+        /* Keep flight date controls aligned and equal-width with other fields on mobile. */
+        #flightsLayout #flightSearchForm label {
+            display: block;
+            min-width: 0;
+            width: 100%;
+        }
+        #flightsLayout #flightSearchForm input[type="date"] {
+            display: block;
+            box-sizing: border-box;
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            text-align: left;
+            direction: ltr;
+        }
+        #flightsLayout #flightSearchForm input[type="date"]::-webkit-date-and-time-value {
+            text-align: left;
+            margin: 0;
+        }
+        #flightsLayout #flightSearchForm input[type="date"]::-webkit-calendar-picker-indicator {
+            margin-left: auto;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col relative pb-20 md:pb-0">
