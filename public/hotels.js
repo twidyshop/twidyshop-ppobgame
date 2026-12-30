@@ -313,6 +313,8 @@ async function handleHotelPaymentReturn(){
     const params=new URLSearchParams(window.location.search);
     if(params.get('hotel_payment')!=='success')return;
     const token=params.get('ref')||'';
+    const transactionId=params.get('tid')||'';
+    const prebookId=params.get('pid')||'';
     history.replaceState({},'',window.location.pathname);
     const page=showHotelConfirmationLoading('Pembayaran berhasil kembali dari Nuitee. Kami sedang menyelesaikan reservasi hotelmu. Mohon tunggu beberapa saat.');
     if(!/^[a-f0-9]{48}$/.test(token)){
@@ -321,7 +323,7 @@ async function handleHotelPaymentReturn(){
     }
     localStorage.setItem('twidyHotelLastOrderToken',token);
     try{
-        const response=await fetch('/api/hotels/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderToken:token})});
+        const response=await fetch('/api/hotels/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderToken:token,transactionId,prebookId})});
         const data=await response.json();
         if(data.order){renderHotelOrder(data.order);return;}
         throw new Error(data.message||'Konfirmasi booking belum berhasil.');
