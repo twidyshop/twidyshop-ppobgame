@@ -195,6 +195,7 @@ function createHotelInvoicePdf(order) {
 }
 const hotelInvoiceInFlight = new Set();
 const hotelCancellationInFlight = new Set();
+const hotelCancellationEmailInFlight = new Set();
 const hotelCancellationQuotes = new Map();
 async function sendHotelInvoiceEmail(order) {
     const resendKey = process.env.RESEND_API_KEY;
@@ -234,6 +235,25 @@ async function sendHotelInvoiceEmail(order) {
 }
 
 
+
+async function sendHotelCancellationEmail(order) {
+ const key=process.env.RESEND_API_KEY,email=String(order?.holder?.email||'').trim().toLowerCase(),token=String(order?.token||'');
+ if(!key||!token||!order?.cancellation||order.cancellationEmailSentAt||hotelCancellationEmailInFlight.has(token)||! /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return false;
+ hotelCancellationEmailInFlight.add(token);
+ const esc=v=>String(v??'-').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const c=order.cancellation,currency=c.currency||order.currency||'IDR',invoiceNo='TSH-'+token.slice(0,12).toUpperCase();
+ try{
+  await axios.post('https://api.resend.com/emails',{
+   from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Pembatalan Hotel TwidyShop - '+invoiceNo,
+   html:'<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px"><div style="text-align:center;font-size:24px;font-weight:900;color:#2563eb">TWIDY SHOP</div><h2 style="text-align:center">PEMBATALAN RESERVASI</h2><p>Reservasi hotel Anda telah dibatalkan dan dikonfirmasi oleh Nuitee.</p><div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:18px"><p><b>Hotel:</b> '+esc(order.hotel?.name)+'<br><b>Booking ID:</b> '+esc(order.booking?.bookingId)+'<br><b>Check-in:</b> '+esc(order.stay?.checkin)+'<br><b>Check-out:</b> '+esc(order.stay?.checkout)+'<br><b>Status:</b> '+esc(c.status)+'</p><hr><p><b>Biaya pembatalan:</b> '+esc(currency)+' '+Number(c.cancellationFee||0).toLocaleString('id-ID')+'<br><b>Refund menurut Nuitee:</b> '+esc(currency)+' '+Number(c.refundAmount||0).toLocaleString('id-ID')+'<br><b>Status refund:</b> '+esc(order.refundStatus||'Menunggu sinkronisasi')+'</p></div><p style="font-size:12px;color:#64748b;line-height:1.6">Jika ada pengembalian dana, Nuitee memprosesnya melalui metode pembayaran awal. Waktu dana terlihat kembali bergantung pada Stripe dan bank/penerbit metode pembayaran.</p><p style="font-size:12px;color:#64748b;text-align:center">Bantuan: twidy@outlook.jp · 628970108026</p></div>'
+  },{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-hotel-cancellation-'+token},timeout:20000});
+  const latest=readHotelOrders(),saved=latest.find(x=>x.token===token);
+  if(saved&&!saved.cancellationEmailSentAt){saved.cancellationEmailSentAt=new Date().toISOString();saveHotelOrders(latest);order.cancellationEmailSentAt=saved.cancellationEmailSentAt;}
+  return true;
+ }catch(error){console.error('[Nuitee Hotel Cancellation Email]',token,error.response?.data||error.message);return false;}
+ finally{hotelCancellationEmailInFlight.delete(token);}
+}
+
 function parseHotelPolicyTime(policy) {
  const raw=String(policy?.cancelTime||policy?.cancel_time||'').trim();if(!raw)return NaN;
  if(/Z$|[+-]\\d{2}:?\\d{2}$/.test(raw))return Date.parse(raw);
@@ -246,11 +266,11 @@ function parseHotelPolicyTime(policy) {
 function parseHotelPolicyObject(v){if(!v)return null;if(typeof v==='string'){try{v=JSON.parse(v);}catch(_){return null;}}return v&&typeof v==='object'?v:null;}
 function hotelCancellationPolicyGroups(order,booking){
  const p=parseHotelPolicyObject(booking?.cancellationPolicies||booking?.cancelPolicies||booking?.cancel_policies);
- if(Array.isArray(p?.cancelPolicyInfos))return [{infos:p.cancelPolicyInfos}];
+ if(Array.isArray(p?.cancelPolicyInfos))return [{infos:p.cancelPolicyInfos,totalAmount:Number(order.amount||0)}];
  const rooms=Array.isArray(order.room?.rooms)?order.room.rooms:[];
- const groups=rooms.map(r=>{const x=parseHotelPolicyObject(r.cancellationPolicies);return {infos:Array.isArray(x?.cancelPolicyInfos)?x.cancelPolicyInfos:[]};}).filter(x=>x.infos.length);
+ const groups=rooms.map(r=>{const x=parseHotelPolicyObject(r.cancellationPolicies);return {infos:Array.isArray(x?.cancelPolicyInfos)?x.cancelPolicyInfos:[],totalAmount:Number(r.amount||0)};}).filter(x=>x.infos.length);
  if(groups.length)return groups;const fallback=parseHotelPolicyObject(order.room?.cancellationPolicies);
- return Array.isArray(fallback?.cancelPolicyInfos)?[{infos:fallback.cancelPolicyInfos}]:[];
+ return Array.isArray(fallback?.cancelPolicyInfos)?[{infos:fallback.cancelPolicyInfos,totalAmount:Number(order.amount||0)}]:[];
 }
 function buildHotelCancellationPreview(order,booking){
  const total=Number(order.amount||0),currency=String(order.currency||booking?.currency||'IDR').toUpperCase(),groups=hotelCancellationPolicyGroups(order,booking);
@@ -259,7 +279,7 @@ function buildHotelCancellationPreview(order,booking){
  for(const group of groups){const rows=group.infos.map(x=>({...x,_time:parseHotelPolicyTime(x)}));if(rows.some(x=>!Number.isFinite(x._time)))estimateAvailable=false;
   const applicable=rows.filter(x=>Number.isFinite(x._time)&&x._time<=Date.now()).sort((a,b)=>b._time-a._time)[0];
   if(applicable){const amount=Math.max(0,Number(applicable.amount)||0),type=String(applicable.type||'amount').toLowerCase();
-   if(String(applicable.currency||currency).toUpperCase()!==currency)estimateAvailable=false;else if(['percentage','percent'].includes(type))fee+=total*amount/100;else fee+=amount;}
+   if(String(applicable.currency||currency).toUpperCase()!==currency)estimateAvailable=false;else if(['percentage','percent'].includes(type))fee+=(Number(group.totalAmount)>0?Number(group.totalAmount):total/Math.max(1,groups.length))*amount/100;else fee+=amount;}
   policies.push(...rows.map(x=>({cancelTime:x.cancelTime||x.cancel_time||'',timezone:x.timezone||'GMT',amount:Number(x.amount||0),type:x.type||'amount',currency:x.currency||currency})));
  }
  if(!groups.length){const deadline=Date.parse(booking?.lastFreeCancellationDate||booking?.last_free_cancellation_date||'');if(Number.isFinite(deadline)&&Date.now()<deadline){estimateAvailable=true;fee=0;}}
@@ -1950,7 +1970,7 @@ app.post('/api/hotels/prebook', async (req, res) => {
             guests: occupancies.map((occupancy, index) => ({ occupancyNumber: index + 1, firstName, lastName, email })),
             hotel: { id: String(hotel.id || data.hotelId || ''), name: String(hotel.name || 'Hotel').slice(0, 160), image: String(hotel.image || '').slice(0, 1000), address: String(hotel.address || '').slice(0, 300) },
             stay: { checkin: String(stay.checkin || ''), checkout: String(stay.checkout || ''), adults: occupancies.reduce((sum, item) => sum + (Number(item.adults) || 1), 0), rooms: roomList.length, occupancies },
-            room: { name: String(room.name || 'Paket kamar').slice(0, 200), boardName: String(room.boardName || '').slice(0, 100), refundableTag: String(room.refundableTag || '').slice(0, 20), cancellationPolicies: room.cancellationPolicies || null, rooms: roomList.map(item => ({ name: String(item.name || 'Kamar').slice(0, 200), boardName: String(item.boardName || '').slice(0, 100), refundableTag: String(item.refundableTag || '').slice(0, 20), cancellationPolicies: item.cancellationPolicies || null, adults: Number(item.adults) || 1, children: Array.isArray(item.children) ? item.children.slice(0, 4) : [] })) },
+            room: { name: String(room.name || 'Paket kamar').slice(0, 200), boardName: String(room.boardName || '').slice(0, 100), refundableTag: String(room.refundableTag || '').slice(0, 20), cancellationPolicies: room.cancellationPolicies || null, rooms: roomList.map(item => ({ name: String(item.name || 'Kamar').slice(0, 200), boardName: String(item.boardName || '').slice(0, 100), refundableTag: String(item.refundableTag || '').slice(0, 20), cancellationPolicies: item.cancellationPolicies || null, amount: Number(item.amount || 0), currency: String(item.currency || currency), adults: Number(item.adults) || 1, children: Array.isArray(item.children) ? item.children.slice(0, 4) : [] })) },
             amount: Number.isFinite(price) ? price : null, currency,
             createdAt: new Date().toISOString()
         };
@@ -2056,6 +2076,7 @@ app.post('/api/hotels/cancel/:token',async(req,res)=>{
    refundType:result.refundType||result.refund_type||(refund<=0?'none':refund>=Number(order.amount||0)?'full':'partial'),requestedAt:new Date().toISOString(),
    cancelledAt:result.cancelledAt||result.cancelled_at||new Date().toISOString(),refundedAt:result.refundedAt||result.refunded_at||null};
   order.refundStatus=refund>0?(order.cancellation.refundedAt?'REFUNDED':'PROCESSING'):'NO_REFUND';order.publicError=null;orders[index]=order;saveHotelOrders(orders);hotelCancellationQuotes.delete(quoteId);
+  sendHotelCancellationEmail(order).catch(error=>console.warn('[Nuitee Hotel Cancellation Email]',error.message));
   return res.json({success:true,order:hotelOrderPublicView(order)});
  }catch(e){
   const http=Number(e.response?.status||0),code=String(e.response?.data?.error?.code||e.response?.data?.code||'');console.error('[Nuitee Hotel Cancel]',http,code,e.response?.data||e.message);
@@ -2105,10 +2126,11 @@ app.get('/api/hotels/order/:token', async (req, res) => {
                     order.cancellation.refundAmount = Number.isFinite(refunded) ? refunded : order.cancellation.refundAmount;
                     order.cancellation.refundedAt = refundedAt;
                     order.cancellation.refundType = booking.refundType || booking.refund_type || order.cancellation.refundType;
-                    order.refundStatus = refunded > 0 ? (refundedAt ? 'REFUNDED' : 'PROCESSING') : (order.refundStatus || 'NO_REFUND');
+                    order.refundStatus = refundedAt ? 'REFUNDED' : refunded > 0 ? 'PROCESSING' : (order.refundStatus || 'NO_REFUND');
                 }
                 orders[index] = order; saveHotelOrders(orders);
                 if (order.status === 'CONFIRMED') await sendHotelInvoiceEmail(order);
+                if (['CANCELLED','CANCELLED_WITH_CHARGES'].includes(order.status) && order.cancellation) await sendHotelCancellationEmail(order);
             }
         } catch (error) { console.warn('[Nuitee Hotel Booking Refresh]', error.response?.status || '', error.message); }
     }
