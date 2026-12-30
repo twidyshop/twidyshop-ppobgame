@@ -3008,6 +3008,36 @@
             document.body.removeChild(link);
         }
 
+        // Disable credential/password-manager prompts throughout the customer-facing site.
+        // Keep the admin panel untouched so its login can still use saved credentials.
+        (function suppressPublicCredentialAutofill() {
+            const apply = (root) => {
+                if (!root) return;
+                if (root.matches?.('form') && !root.closest('#view-admin')) root.setAttribute('autocomplete', 'off');
+                const fields = [];
+                if (root.matches?.('input,form')) fields.push(root);
+                if (root.querySelectorAll) fields.push(...root.querySelectorAll('input,form'));
+                fields.forEach((el) => {
+                    if (el.closest('#view-admin')) return;
+                    if (el.tagName === 'FORM') {
+                        el.setAttribute('autocomplete', 'off');
+                        return;
+                    }
+                    el.setAttribute('autocomplete', 'off');
+                    el.setAttribute('data-lpignore', 'true');
+                    el.setAttribute('data-1p-ignore', 'true');
+                    el.setAttribute('data-bwignore', 'true');
+                });
+            };
+            apply(document);
+            const observer = new MutationObserver((mutations) => {
+                mutations.forEach((mutation) => mutation.addedNodes.forEach((node) => {
+                    if (node.nodeType === 1) apply(node);
+                }));
+            });
+            observer.observe(document.documentElement, { childList: true, subtree: true });
+        })();
+
         initApp();
     </script>
     <script src="/hotels.js?v=8" defer></script>
