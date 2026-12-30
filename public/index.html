@@ -140,6 +140,10 @@
 
         /* Keep the date text left-aligned without overriding native control sizing. */
         #flightsLayout #flightSearchForm input[type="date"] {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
             text-align: left;
         }
         #flightsLayout #flightSearchForm input[type="date"]::-webkit-date-and-time-value {
