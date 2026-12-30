@@ -2217,9 +2217,11 @@ app.post('/api/hotels/cancel/:token',async(req,res)=>{
 });
 
 app.get('/api/hotels/invoice/:token', async (req, res) => {
-    const token = String(req.params.token || '').toLowerCase();
-    if (!/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi invoice tidak valid.' });
-    const order = readHotelOrders().find(item => String(item.token || '').toLowerCase() === token);
+    const reference = String(req.params.token || '').trim();
+    const isPublicId = /^HT-[A-F0-9]{10}$/i.test(reference);
+    const token = reference.toLowerCase();
+    if (!isPublicId && !/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi invoice tidak valid.' });
+    const order = readHotelOrders().find(item => isPublicId ? hotelPublicOrderId(item) === reference.toUpperCase() : String(item.token || '').toLowerCase() === token);
     if (!order) return res.status(404).json({ success: false, message: 'Pesanan hotel tidak ditemukan.' });
     if (String(order.status || '').toUpperCase() !== 'CONFIRMED' || !order.booking) {
         return res.status(409).json({ success: false, message: 'Invoice dapat dicetak setelah reservasi hotel terkonfirmasi.' });
@@ -2236,10 +2238,12 @@ app.get('/api/hotels/invoice/:token', async (req, res) => {
 app.get('/api/hotels/order/:token', async (req, res) => {
     const cfg = getNuiteeConfig();
     if (!cfg) return res.status(503).json({ success: false, message: 'Layanan hotel belum dikonfigurasi.' });
-    const token = String(req.params.token || '');
-    if (!/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi pesanan tidak valid.' });
+    const reference = String(req.params.token || '').trim();
+    const isPublicId = /^HT-[A-F0-9]{10}$/i.test(reference);
+    const token = reference.toLowerCase();
+    if (!isPublicId && !/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi pesanan tidak valid.' });
     const orders = readHotelOrders();
-    const index = orders.findIndex(item => item.token === token);
+    const index = orders.findIndex(item => isPublicId ? hotelPublicOrderId(item) === reference.toUpperCase() : item.token === token);
     if (index < 0) return res.status(404).json({ success: false, message: 'Pesanan hotel tidak ditemukan.' });
     const order = orders[index];
     if (order.booking?.bookingId) {
