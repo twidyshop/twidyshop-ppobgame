@@ -2302,25 +2302,44 @@ app.post('/api/flights/search',async(req,res)=>{
  const cfg=getNuiteeFlightsConfig();
  if(!cfg)return res.status(503).json({success:false,message:'Pencarian pesawat belum dikonfigurasi. Periksa NUITEE_FLIGHTS_API_KEY dan NUITEE_FLIGHTS_ENV.'});
  const raw=Array.isArray(req.body?.legs)?req.body.legs:[];
- const adults=Number.parseInt(req.body?.adults,10),currency=String(req.body?.currency||'IDR').trim().toUpperCase();
+ const adults=Number.parseInt(req.body?.adults,10),children=Number.parseInt(req.body?.children||0,10),infants=Number.parseInt(req.body?.infants||0,10),currency=String(req.body?.currency||'IDR').trim().toUpperCase();
+ const cabinInput=String(req.body?.cabinClass||req.body?.cabin||'ECONOMY').trim().toUpperCase().replace(/[- ]/g,'_');
+ const cabinClass=({ECONOMY:'ECONOMY',PREMIUM_ECONOMY:'PREMIUM_ECONOMY',BUSINESS:'BUSINESS',FIRST:'FIRST'})[cabinInput];
  const dateOk=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))&&!Number.isNaN(Date.parse(String(v)+'T00:00:00Z'));
- const legs=raw.slice(0,2).map(x=>({origin:String(x?.origin||'').trim().toUpperCase(),destination:String(x?.destination||'').trim().toUpperCase(),date:String(x?.date||'').trim()}));
- if(raw.length<1||raw.length>2||legs.some(x=>!/^[A-Z]{3}$/.test(x.origin)||!/^[A-Z]{3}$/.test(x.destination)||x.origin===x.destination||!dateOk(x.date)||x.date<new Date().toISOString().slice(0,10))||(legs.length===2&&(legs[0].origin!==legs[1].destination||legs[0].destination!==legs[1].origin||legs[1].date<legs[0].date))||!Number.isInteger(adults)||adults<1||adults>9||!/^[A-Z]{3}$/.test(currency))return res.status(400).json({success:false,message:'Rute, tanggal, atau jumlah penumpang tidak valid.'});
+ const legs=raw.slice(0,2).map((x,i)=>({origin:String(x?.origin||'').trim().toUpperCase(),destination:String(x?.destination||'').trim().toUpperCase(),date:String(x?.date||'').trim(),...(raw.length===2?{direction:i===0?'OUTBOUND':'INBOUND'}:{})}));
+ if(raw.length<1||raw.length>2||legs.some(x=>!/^[A-Z]{3}$/.test(x.origin)||!/^[A-Z]{3}$/.test(x.destination)||x.origin===x.destination||!dateOk(x.date)||x.date<new Date().toISOString().slice(0,10))||(legs.length===2&&(legs[0].origin!==legs[1].destination||legs[0].destination!==legs[1].origin||legs[1].date<legs[0].date))||!Number.isInteger(adults)||adults<1||adults>9||!Number.isInteger(children)||children<0||children>4||!Number.isInteger(infants)||infants<0||infants>4||infants>adults||!cabinClass||!/^[A-Z]{3}$/.test(currency))return res.status(400).json({success:false,message:'Rute, tanggal, kelas kabin, atau jumlah penumpang tidak valid.'});
  try{
-  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/rates',{legs,adults,currency,country:'ID'},nuiteeRequestConfig(cfg.apiKey,60000));
+  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/rates',{legs,adults,children,infants,cabinClass,currency,country:'ID'},nuiteeRequestConfig(cfg.apiKey,60000));
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Pencarian penerbangan tidak tersedia.');
   const groups=Array.isArray(response.data?.data)?response.data.data:[],data=[];
   for(const group of groups)for(const journey of(Array.isArray(group?.journeys)?group.journeys:[])){
    const segments=Array.isArray(journey?.segments)?journey.segments:[];
-   const offers=(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>({offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage||null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,terms:o?.terms||null,expiration:o?.expiration||null})).filter(o=>o.offerId&&Number.isFinite(o.price)&&o.price>0);
+   const offers=(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>({offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage??null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,segmentFares:o?.segmentFares||[],terms:o?.terms||null,expiration:o?.expiration||null})).filter(o=>o.offerId&&Number.isFinite(o.price)&&o.price>0);
    if(segments.length&&offers.length)data.push({segments,offers,totalDuration:journey.totalDuration||null});
   }
   data.sort((a,b)=>Math.min(...a.offers.map(x=>x.price))-Math.min(...b.offers.map(x=>x.price)));
-  return res.json({success:true,data,count:data.reduce((n,x)=>n+x.offers.length,0),environment:cfg.environment});
+  return res.json({success:true,data,count:data.reduce((n,x)=>n+x.offers.length,0),sessionId:response.data?.sessionId||response.data?.data?.[0]?.sessionId||null,environment:cfg.environment});
  }catch(error){
   const detail=error.response?.data?.error?.message||error.response?.data?.error?.description||error.response?.data?.message;
   console.error('[Nuitee Flights Search]',error.response?.status||'',detail||error.message);
   return res.status(502).json({success:false,message:detail||'Pencarian penerbangan sedang bermasalah. Silakan coba lagi.'});
+ }
+});
+app.post('/api/flights/verify',async(req,res)=>{
+ const cfg=getNuiteeFlightsConfig();
+ if(!cfg)return res.status(503).json({success:false,message:'Verifikasi penerbangan belum dikonfigurasi.'});
+ const offerId=String(req.body?.offerId||'').trim(),sessionId=String(req.body?.sessionId||'').trim();
+ if(!offerId||offerId.length>4096||/[\r\n]/.test(sessionId)||sessionId.length>64)return res.status(400).json({success:false,message:'Pilihan tiket tidak valid atau sudah kedaluwarsa.'});
+ try{
+  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/verify',{offerId,...(sessionId?{sessionId}:{})},nuiteeRequestConfig(cfg.apiKey,45000));
+  if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Verifikasi tiket gagal.');
+  const first=Array.isArray(response.data?.data)?response.data.data[0]:null,journey=first?.journey||first;
+  if(!journey||typeof journey!=='object')throw new Error('Provider tidak mengembalikan detail verifikasi tiket.');
+  return res.json({success:true,journey,changes:first?.changes||null});
+ }catch(error){
+  const detail=error.response?.data?.error?.message||error.response?.data?.error?.description||error.response?.data?.message;
+  console.error('[Nuitee Flights Verify]',error.response?.status||'',detail||error.message);
+  return res.status(502).json({success:false,message:detail||'Harga atau ketersediaan tiket berubah. Silakan cari ulang.'});
  }
 });
 
