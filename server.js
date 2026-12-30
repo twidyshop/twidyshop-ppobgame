@@ -1897,7 +1897,7 @@ app.post('/api/hotels/complete', async (req, res) => {
     }
 });
 
-app.get('/api/hotels/invoice/:token', (req, res) => {
+app.get('/api/hotels/invoice/:token', async (req, res) => {
     const token = String(req.params.token || '').toLowerCase();
     if (!/^[a-f0-9]{48}$/.test(token)) return res.status(400).json({ success: false, message: 'Referensi invoice tidak valid.' });
     const order = readHotelOrders().find(item => String(item.token || '').toLowerCase() === token);
@@ -1905,6 +1905,7 @@ app.get('/api/hotels/invoice/:token', (req, res) => {
     if (String(order.status || '').toUpperCase() !== 'CONFIRMED' || !order.booking) {
         return res.status(409).json({ success: false, message: 'Invoice dapat dicetak setelah reservasi hotel terkonfirmasi.' });
     }
+    await sendHotelInvoiceEmail(order); // Retry email delivery when a confirmed invoice is reopened.
     const invoiceNo = 'TSH-' + token.slice(0, 12).toUpperCase();
     const pdf = createHotelInvoicePdf(order);
     res.setHeader('Content-Type', 'application/pdf');
