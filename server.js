@@ -105,6 +105,12 @@ function hotelPdfEscape(value) {
     return String(value ?? '-').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^\x20-\x7E]/g, ' ').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
+function hotelPublicOrderId(order) {
+    const existing = String(order?.orderId || '').trim().toUpperCase();
+    if (/^HT-[A-F0-9]{10}$/.test(existing)) return existing;
+    const token = String(order?.token || '');
+    return token ? 'HT-' + crypto.createHash('sha256').update(token).digest('hex').slice(0, 10).toUpperCase() : 'HT-UNKNOWN';
+}
 function createHotelInvoicePdf(order) {
     const W = 595, H = 842;
     const nights = Math.max(1, Math.round((new Date(order.stay?.checkout) - new Date(order.stay?.checkin)) / 86400000) || 1);
@@ -133,8 +139,10 @@ function createHotelInvoicePdf(order) {
     txt(42,140,9,'PAID  |  BOOKING CONFIRMED',true,'0.52 0.91 0.72');
     txt(375,48,9,'INVOICE NUMBER',true,'0.70 0.78 0.88');
     txt(375,66,12,invoiceNo,true,'1 1 1');
-    txt(375,96,9,'INVOICE DATE',true,'0.70 0.78 0.88');
-    txt(375,114,11,new Date(order.createdAt||Date.now()).toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta'}),true,'1 1 1');
+    txt(375,96,9,'TWIDYSHOP ORDER ID',true,'0.70 0.78 0.88');
+    txt(375,114,11,hotelPublicOrderId(order),true,'1 1 1');
+    txt(375,140,9,'INVOICE DATE',true,'0.70 0.78 0.88');
+    txt(375,158,11,new Date(order.createdAt||Date.now()).toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta'}),true,'1 1 1');
     // Hotel identity panel
     rect(36,198,523,104,color(255,255,255));
     txt(54,215,8,'HOTEL',true,'0.36 0.43 0.52');
@@ -210,8 +218,9 @@ async function sendHotelInvoiceEmail(order) {
         const hotelName = receiptEscape(order.hotel?.name || 'Hotel');
         const bookingId = receiptEscape(order.booking?.bookingId || '-');
         const confirmation = receiptEscape(order.booking?.hotelConfirmationCode || '-');
+        const publicOrderId = hotelPublicOrderId(order);
         const pdf = createHotelInvoicePdf(order);
-        const html = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px"><div style="text-align:center;padding:8px 0 18px"><div style="font-size:25px;font-weight:800;letter-spacing:2px;color:#2563eb">TWIDY SHOP</div><div style="font-size:12px;color:#64748b">Hotel reservation invoice</div></div><div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px"><div style="text-align:center;color:#15803d;font-weight:900;letter-spacing:2px">PAID · BOOKING CONFIRMED</div><h2 style="text-align:center">INVOICE ' + invoiceNo + '</h2><p>Terima kasih telah memesan hotel melalui TwidyShop. Invoice PDF terlampir pada email ini.</p><p><strong>Hotel:</strong> ' + hotelName + '<br><strong>Guest:</strong> ' + receiptEscape([order.holder?.firstName, order.holder?.lastName].filter(Boolean).join(' ') || '-') + '<br><strong>Phone:</strong> ' + receiptEscape(order.holder?.phone || '-') + '<br><strong>Booking ID:</strong> ' + bookingId + '<br><strong>Confirmation code:</strong> ' + confirmation + '<br><strong>Check-in:</strong> ' + receiptEscape(order.stay?.checkin || '-') + '<br><strong>Check-out:</strong> ' + receiptEscape(order.stay?.checkout || '-') + '<br><strong>Total:</strong> ' + receiptEscape(order.currency || 'IDR') + ' ' + Number(order.amount || 0).toLocaleString('id-ID') + '</p><p style="font-size:12px;color:#64748b">Simpan invoice PDF terlampir sebagai bukti pembayaran dan reservasi.</p></div><p style="font-size:12px;line-height:1.6;color:#64748b;text-align:center;margin-top:18px">If you have any questions, please contact us<br>Email: twidy@outlook.jp · Phone: 628970108026</p></div>';
+        const html = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px"><div style="text-align:center;padding:8px 0 18px"><div style="font-size:25px;font-weight:800;letter-spacing:2px;color:#2563eb">TWIDY SHOP</div><div style="font-size:12px;color:#64748b">Hotel reservation invoice</div></div><div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px"><div style="text-align:center;color:#15803d;font-weight:900;letter-spacing:2px">PAID · BOOKING CONFIRMED</div><h2 style="text-align:center">INVOICE ' + invoiceNo + '</h2><p>Terima kasih telah memesan hotel melalui TwidyShop. Invoice PDF terlampir pada email ini.</p><p><strong>Hotel:</strong> ' + hotelName + '<br><strong>Guest:</strong> ' + receiptEscape([order.holder?.firstName, order.holder?.lastName].filter(Boolean).join(' ') || '-') + '<br><strong>Phone:</strong> ' + receiptEscape(order.holder?.phone || '-') + '<br><strong>TwidyShop Order ID:</strong> ' + publicOrderId + '<br><strong>Booking ID Nuitee:</strong> ' + bookingId + '<br><strong>Confirmation code:</strong> ' + confirmation + '<br><strong>Check-in:</strong> ' + receiptEscape(order.stay?.checkin || '-') + '<br><strong>Check-out:</strong> ' + receiptEscape(order.stay?.checkout || '-') + '<br><strong>Total:</strong> ' + receiptEscape(order.currency || 'IDR') + ' ' + Number(order.amount || 0).toLocaleString('id-ID') + '</p><p style="font-size:12px;color:#64748b">Simpan invoice PDF terlampir sebagai bukti pembayaran dan reservasi.</p></div><p style="font-size:12px;line-height:1.6;color:#64748b;text-align:center;margin-top:18px">If you have any questions, please contact us<br>Email: twidy@outlook.jp · Phone: 628970108026</p></div>';
         await axios.post('https://api.resend.com/emails', {
             from: 'Twidy Shop <noreply@twidyshop.my.id>',
             to: email,
@@ -302,7 +311,7 @@ function hotelCancellationFingerprint(p){return crypto.createHash('sha256').upda
 
 function hotelOrderPublicView(order) {
     return {
-        token: order.token, status: order.status, paymentStatus: order.paymentStatus || 'PENDING',
+        orderId: hotelPublicOrderId(order), token: order.token, status: order.status, paymentStatus: order.paymentStatus || 'PENDING',
         invoiceEmailSentAt: order.invoiceEmailSentAt || null, hotel: order.hotel, stay: order.stay,
         room: order.room, rooms: order.room?.rooms || [], amount: order.amount, currency: order.currency,
         holder: order.holder ? { firstName: order.holder.firstName, lastName: order.holder.lastName, email: order.holder.email, phone: order.holder.phone || '' } : null,
@@ -1411,13 +1420,29 @@ app.get('/api/transactions', async (req, res) => {
             return res.status(403).json({ message: 'Untuk keamanan, verifikasi email diperlukan. Jika menggunakan nomor HP, silakan hubungi CS.' });
         }
 
+        if (requestedOrderId && /^HT-[A-F0-9]{10}$/i.test(requestedOrderId)) {
+            const hotelOrder = readHotelOrders().find(item => hotelPublicOrderId(item) === requestedOrderId.toUpperCase());
+            if (!hotelOrder) return res.status(404).json({ message: 'Transaksi hotel tidak ditemukan.' });
+            if (hotelOrder.status === 'CONFIRMED') await sendHotelInvoiceEmail(hotelOrder);
+            return res.status(200).json([{
+                order_id: hotelPublicOrderId(hotelOrder), customer_email: hotelOrder.holder?.email || '',
+                target_id: hotelOrder.hotel?.name || 'Hotel', product_name: 'Hotel - ' + String(hotelOrder.hotel?.name || 'Reservasi Hotel'),
+                amount: Number(hotelOrder.amount || 0),
+                status: hotelOrder.status === 'CONFIRMED' ? 'SUKSES' : ['CANCELLED','CANCELLED_WITH_CHARGES'].includes(String(hotelOrder.status || '').toUpperCase()) ? 'DIBATALKAN' : ['FAILED','REJECTED'].includes(String(hotelOrder.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
+                payment_status: hotelOrder.paymentStatus || 'PENDING',
+                sn: hotelOrder.status === 'CONFIRMED'
+                    ? 'TwidyShop Order ID: ' + hotelPublicOrderId(hotelOrder) + '\\nBooking ID Nuitee: ' + String(hotelOrder.booking?.bookingId || '-') + '\\nKode konfirmasi: ' + String(hotelOrder.booking?.hotelConfirmationCode || '-') + '\\nCheck-in: ' + String(hotelOrder.stay?.checkin || '-') + '\\nCheck-out: ' + String(hotelOrder.stay?.checkout || '-')
+                    : 'Status reservasi: ' + String(hotelOrder.status || 'DIPROSES'),
+                created_at: hotelOrder.createdAt, hotel_order: true
+            }]);
+        }
         if (requestedOrderId && /^HT-[a-f0-9]{48}$/i.test(requestedOrderId)) {
             const hotelToken = requestedOrderId.slice(3).toLowerCase();
             const hotelOrder = readHotelOrders().find(item => item.token === hotelToken);
             if (!hotelOrder) return res.status(404).json({ message: 'Transaksi hotel tidak ditemukan.' });
             if (hotelOrder.status === 'CONFIRMED') await sendHotelInvoiceEmail(hotelOrder);
             return res.status(200).json([{
-                order_id: requestedOrderId,
+                order_id: hotelPublicOrderId(hotelOrder),
                 customer_email: hotelOrder.holder?.email || '',
                 target_id: hotelOrder.hotel?.name || 'Hotel',
                 product_name: 'Hotel - ' + String(hotelOrder.hotel?.name || 'Reservasi Hotel'),
@@ -2036,7 +2061,7 @@ app.post('/api/hotels/prebook', async (req, res) => {
         const currency = String(data.currency || data.roomTypes?.[0]?.rates?.[0]?.retailRate?.total?.[0]?.currency || 'IDR');
         const orders = readHotelOrders();
         const order = {
-            token, status: 'PAYMENT_PENDING', environment: cfg.environment,
+            token, orderId: 'HT-' + crypto.randomBytes(5).toString('hex').toUpperCase(), status: 'PAYMENT_PENDING', environment: cfg.environment,
             prebookId: data.prebookId, transactionId: data.transactionId, secretKey: data.secretKey,
             holder: { firstName, lastName, email, phone },
             paymentStatus: 'PENDING',
