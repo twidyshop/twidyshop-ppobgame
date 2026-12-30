@@ -1788,7 +1788,7 @@ app.get('/api/hotels/places', async (req, res) => {
  const cacheKey=textQuery.toLocaleLowerCase('id-ID'),cached=nuiteePlaceSuggestionsCache.get(cacheKey);
  if(cached&&Date.now()-cached.at<300000)return res.json({success:true,data:cached.data});
  try{
-  const response=await axios.get(NUITEE_SEARCH_BASE+'/data/places',{...nuiteeRequestConfig(cfg.apiKey,12000),params:{textQuery,type:'locality',language:'id',timeout:8}});
+  const response=await axios.get(NUITEE_SEARCH_BASE+'/data/places',{...nuiteeRequestConfig(cfg.apiKey,12000),params:{textQuery,type:'locality,administrative_area_level_1,administrative_area_level_2,sublocality,neighborhood',language:'id',timeout:8}});
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Places tidak tersedia.');
   const rows=Array.isArray(response.data?.data)?response.data.data:[];
   const data=rows.filter(p=>p&&p.placeId&&p.displayName).slice(0,8).map(p=>({placeId:String(p.placeId),displayName:String(p.displayName),formattedAddress:String(p.formattedAddress||''),types:Array.isArray(p.types)?p.types.slice(0,12):[]}));
