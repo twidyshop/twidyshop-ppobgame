@@ -2422,7 +2422,7 @@
             const otpPanel = document.getElementById('transactionOtpPanel');
             const otpCode = document.getElementById('transactionOtpCode');
             const searchButton = document.getElementById('searchTransactionButton');
-            const isOrderId = /^(?:TW-\d+-[a-f0-9]{16}|HT-[a-f0-9]{48})$/i.test(query);
+            const isOrderId = /^(?:TW-\d+-[a-f0-9]{16}|HT-(?:[a-f0-9]{48}|[a-f0-9]{10}))$/i.test(query);
             const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query);
 
             // Bersihkan hasil sebelumnya setiap kali pencarian baru dimulai.
@@ -2515,8 +2515,8 @@
                             <td class="p-3"><span class="px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap ${badgeColor}">${escapedStatus}</span>${t.hotel_order ? '<div class="mt-1 text-[10px] text-textMuted">Pembayaran: '+escapeHtml(t.payment_status || 'PAID')+'</div>' : ''}</td>
                             <td class="p-3 font-mono text-xs text-green-300 font-bold leading-relaxed whitespace-pre-wrap break-all min-w-[150px]">${snDisplay}</td>
                             <td class="p-3 text-center min-w-[100px]"><div class="flex items-center justify-center gap-1.5">
-                                ${t.hotel_order && ['CONFIRMED','SUKSES'].includes(String(status).toUpperCase()) && /^HT-[a-f0-9]{48}$/i.test(orderId) ? '<button onclick="window.open(\'/api/hotels/invoice/'+encodeURIComponent(orderId.slice(3))+'\',\'_blank\',\'noopener\')" class="bg-amber-400/15 text-amber-300 hover:bg-amber-400 hover:text-slate-950 px-2.5 py-2 rounded transition text-xs" title="Lihat / Cetak Invoice Hotel"><i class="fas fa-file-pdf"></i></button>' : '<button onclick="openReceiptModal(\''+escapedOrderId+'\', \''+escapeHtml(dateStr)+'\', \''+escapedProductName+'\', \''+escapedTargetId+'\', \''+safeAmount+'\', \''+escapedSn+'\')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Lihat Struk"><i class="fas fa-print"></i></button>'}
-                                ${t.hotel_order && /^HT-[a-f0-9]{48}$/i.test(orderId) ? '<button onclick="checkHotelOrder(&quot;'+orderId.slice(3)+'&quot;)" class="bg-blue-500/15 text-blue-300 hover:bg-blue-500 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Kelola booking hotel"><i class="fas fa-hotel"></i></button>' : ''}
+                                ${t.hotel_order && ['CONFIRMED','SUKSES'].includes(String(status).toUpperCase()) && /^HT-(?:[a-f0-9]{48}|[a-f0-9]{10})$/i.test(orderId) ? '<button onclick="window.open(\'/api/hotels/invoice/'+encodeURIComponent(orderId)+'\',\'_blank\',\'noopener\')" class="bg-amber-400/15 text-amber-300 hover:bg-amber-400 hover:text-slate-950 px-2.5 py-2 rounded transition text-xs" title="Lihat / Cetak Invoice Hotel"><i class="fas fa-file-pdf"></i></button>' : '<button onclick="openReceiptModal(\''+escapedOrderId+'\', \''+escapeHtml(dateStr)+'\', \''+escapedProductName+'\', \''+escapedTargetId+'\', \''+safeAmount+'\', \''+escapedSn+'\')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Lihat Struk"><i class="fas fa-print"></i></button>'}
+                                ${t.hotel_order && /^HT-[a-f0-9]{48}$/i.test(orderId) ? '<button onclick="checkHotelOrder(&quot;'+orderId+'&quot;)" class="bg-blue-500/15 text-blue-300 hover:bg-blue-500 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Kelola booking hotel"><i class="fas fa-hotel"></i></button>' : ''}
                                 <button onclick="hubungiCS('${escapedOrderId}')" class="bg-green-600/20 text-green-400 hover:bg-green-600 hover:text-white px-2.5 py-2 rounded transition text-xs" title="Bantuan Admin"><i class="fab fa-whatsapp"></i></button>
                             </div></td>
                         </tr>
