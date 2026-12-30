@@ -7,7 +7,7 @@ const dateVal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+
 const airports=[
  ['Jakarta - Soekarno-Hatta','CGK'],['Jakarta - Halim Perdanakusuma','HLP'],['Yogyakarta International','YIA'],['Yogyakarta - Adisutjipto','JOG'],['Bali - Ngurah Rai','DPS'],['Surabaya - Juanda','SUB'],['Semarang - Ahmad Yani','SRG'],['Solo - Adi Soemarmo','SOC'],['Bandung - Kertajati','KJT'],['Medan - Kualanamu','KNO'],['Makassar - Sultan Hasanuddin','UPG'],['Balikpapan - Sepinggan','BPN'],['Lombok International','LOP'],['Batam - Hang Nadim','BTH'],['Palembang - Sultan Mahmud Badaruddin II','PLM'],['Pontianak - Supadio','PNK'],['Singapore Changi','SIN'],['Kuala Lumpur International','KUL'],['Bangkok - Suvarnabhumi','BKK'],['Tokyo - Haneda','HND']
 ];
-const iata=value=>{const v=String(value||'').trim().toUpperCase(),m=v.match(/\\(([A-Z]{3})\\)\\s*$/);return m?m[1]:v;};
+const iata=value=>{const v=String(value||'').trim().toUpperCase(),m=v.match(/\(([A-Z]{3})\)\s*$/);return m?m[1]:v;};
 const setupAirportAutocomplete=(inputId,listId)=>{
  const input=$(inputId),list=$(listId);if(!input||!list)return;
  const draw=()=>{const q=input.value.trim().toLowerCase();const found=airports.filter(([name,code])=>!q||name.toLowerCase().includes(q)||code.toLowerCase().includes(q)).slice(0,8);
