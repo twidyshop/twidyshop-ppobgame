@@ -118,7 +118,7 @@ const legs=[selectedLegOffers.go,selectedLegOffers.back].filter(Boolean);
 const total=legs.reduce((n,x)=>n+Number(verifiedOffers[x.offer.offerId]?.price||x.offer.price||0),0);
 if(legs.length){
  summary.classList.remove('hidden');
- const legRows=legs.map(x=>'<div class="mt-2 flex items-center justify-between gap-3 text-xs"><span class="text-slate-300">'+(x.direction==='back'?'Pulang':'Pergi')+' · '+esc(x.journey?.segments?.[0]?.originCode||'')+' → '+esc(x.journey?.segments?.slice(-1)[0]?.destinationCode||'')+'</span><strong class="text-white">'+money(verifiedOffers[x.offer.offerId]?.price||x.offer.price,x.offer.currency)+'</strong></div>').join('');
+ const legRows=legs.map(x=>'<div class="mt-2 flex items-center justify-between gap-3 text-xs"><span class="text-slate-300">'+(x.direction==='back'?'Pulang':'Pergi')+' · '+esc(x.journey?.segments?.[0]?.originCode||'')+' → '+esc(x.journey?.segments?.slice(-1)[0]?.destinationCode||'')+'</span><span class="text-[10px] text-slate-500">Bagian dari tarif pulang-pergi</span></div>').join('');
  const allVerified=legs.every(x=>Boolean(verifiedOffers[x.offer.offerId]));
  const action=context?.trip==='roundtrip'&&roundTripStep==='go'?'<button type="button" id="flightContinueReturn" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Lanjut cari penerbangan pulang <i class="fas fa-arrow-right ml-1"></i></button>':context?.trip==='roundtrip'&&!selectedLegOffers.back?'<p class="mt-3 text-[10px] text-amber-200">Pilih penerbangan pulang untuk melanjutkan.</p>':allVerified?'<button type="button" id="flightBookingDetails" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Isi data penumpang & lanjut pembayaran</button>':'<button type="button" id="flightVerifySelected" class="mt-4 w-full rounded-xl border border-sky-300 bg-sky-300/10 px-4 py-3 text-xs font-extrabold text-sky-100">Verifikasi harga & bagasi '+(legs.length===2?'kedua penerbangan':'penerbangan ini')+'</button>';
  summary.innerHTML='<h4 class="text-sm font-extrabold text-white">Ringkasan penerbangan terpilih</h4>'+legRows+'<div class="mt-3 flex items-center justify-between border-t border-slate-700 pt-3"><span class="text-xs font-bold text-slate-300">Total '+(legs.length===2?'pergi-pulang':'tiket')+'</span><strong class="text-xl font-black text-sky-200">'+money(total,'IDR')+'</strong></div><p class="mt-1 text-[10px] text-slate-400">'+paxTotal()+' penumpang · '+(legs.length===2?'tiket pergi dan pulang dipilih terpisah':'harga indikatif, verifikasi sebelum bayar')+'</p>'+action;
@@ -138,7 +138,7 @@ async function loadFlightPaymentSdk(){
  if(!window.LiteAPIPayment)throw new Error('Payment SDK Nuitee tidak tersedia.');
 }
 function showFlightPassengerForm(){
- const legs=[selectedLegOffers.go,...(context.trip==='roundtrip'?[selectedLegOffers.back]:[])].filter(Boolean);
+ const legs=[context.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go].filter(Boolean);
  if(legs.length!==(context.trip==='roundtrip'?2:1))return alert('Pilih tiket pergi dan pulang terlebih dahulu.');
  if(!legs.every(x=>verifiedOffers[x.offer.offerId]))return alert('Verifikasi harga setiap penerbangan terlebih dahulu.');
  const requirements=legs.map(x=>verifiedOffers[x.offer.offerId]?.bookingRequirements||{});
@@ -186,7 +186,7 @@ $('flightRoundTripSteps')?.addEventListener('click',e=>{const button=e.target.cl
 $('flightFareSummary')?.addEventListener('click',async e=>{
  if(e.target.closest('#flightContinueReturn')){if(!selectedLegOffers.go)return;await loadFlightLeg('back');$('flightResultsSection').scrollIntoView({behavior:'smooth',block:'start'});return;}
  if(e.target.closest('#flightVerifySelected')){
-  const button=e.target.closest('#flightVerifySelected'),legsToVerify=[selectedLegOffers.go,...(context?.trip==='roundtrip'?[selectedLegOffers.back]:[])].filter(Boolean);
+  const button=e.target.closest('#flightVerifySelected'),legsToVerify=[context?.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go].filter(Boolean);
   if(legsToVerify.length!==(context?.trip==='roundtrip'?2:1))return;
   button.disabled=true;button.textContent='Memverifikasi harga & bagasi...';
   try{
