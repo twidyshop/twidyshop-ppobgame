@@ -2523,34 +2523,34 @@ app.post('/api/flights/prebook', async (req,res) => {
   return res.status(502).json({success:false,message:(field?field+': ':'')+String(detail||'Harga atau ketersediaan tiket berubah. Silakan cari ulang.').slice(0,300)});
  }
 });
-async function sendFlightConfirmationEmail(order, orders, index) {
- const key=process.env.RESEND_API_KEY;
- const email=String(order?.contact?.email||'').trim().toLowerCase();
- const token=String(order?.token||'');
- if(!key||!email||!token||order.flightEmailSentAt||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
- if(String(order.status||'').toUpperCase()!=='CONFIRMED')return false;
+function flightPdfEscape(v){return String(v??'-').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^\x20-\x7E]/g,' ').replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');}
+function createFlightTicketPdf(order){
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
- if(!bookings.length)return false;
- const pnr=[...new Set(bookings.flatMap(b=>(Array.isArray(b.airlineLocators)?b.airlineLocators:[]).map(x=>x.airlinePnr||x.pnr).filter(Boolean)))];
- const ticketNumbers=[...new Set(bookings.flatMap(b=>{
-  const d=b.ticketData||{};
-  return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber].filter(Boolean);
- }).map(String).filter(n=>!pnr.some(p=>String(p).trim().toUpperCase()===n.trim().toUpperCase())))];
- const escape=v=>String(v??'-').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const pax=Array.isArray(order.passengers)&&order.passengers.length?order.passengers:(order.booking?.passengers||[]);
  const segments=bookings.flatMap(b=>Array.isArray(b.journey?.segments)?b.journey.segments:[]);
- const itinerary=segments.map(x=>{
-  const from=x.originCode||x.origin?.code||x.originIata||'-',to=x.destinationCode||x.destination?.code||x.destinationIata||'-';
-  const dep=x.departureTime||x.departureDateTime||x.departure?.dateTime||'';
-  const airline=x.carrier?.marketingName||x.carrier?.name||x.airlineName||'Maskapai';
-  const flight=x.flight?.marketingNumber||x.flight?.number||x.flightNumber||'';
-  return '<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+escape(airline+' '+flight)+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+escape(from+' → '+to)+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+escape(dep||'Lihat detail tiket')+'</td></tr>';
- }).join('');
- const url='https://twidyshop.my.id/?flight_order='+encodeURIComponent(token);
- const html='<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#172033;line-height:1.6"><div style="background:#0b1730;color:#fff;padding:22px;border-radius:14px 14px 0 0"><b style="font-size:20px;letter-spacing:2px">TWIDYSHOP</b><div style="color:#bfdbfe">Konfirmasi pemesanan penerbangan</div></div><div style="border:1px solid #e5e7eb;padding:22px;border-radius:0 0 14px 14px"><h2 style="margin-top:0">Pemesanan Anda terkonfirmasi</h2><p>Pembayaran telah diterima dan Nuitee mengonfirmasi booking penerbangan Anda.</p><p><b>Order ID:</b> '+escape(order.orderId)+'<br><b>Booking reference:</b> '+escape(bookings.map(b=>b.bookingRef).filter(Boolean).join(', ')||'-')+'<br><b>PNR maskapai:</b> '+escape(pnr.join(', ')||'-')+'</p>'+(ticketNumbers.length?'<p><b>Nomor e-ticket:</b> '+escape(ticketNumbers.join(', '))+'</p>':'<p style="background:#fff7ed;padding:12px;border-radius:8px">Nomor e-ticket resmi belum tersedia pada data Nuitee. PNR di atas adalah kode booking, bukan nomor e-ticket. Silakan buka detail pemesanan untuk memeriksa pembaruan.</p>')+(itinerary?'<h3>Jadwal penerbangan</h3><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th align="left">Maskapai</th><th align="left">Rute</th><th align="left">Berangkat</th></tr>'+itinerary+'</table>':'')+'<p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 20px;border-radius:9px;font-weight:bold">Buka e-ticket & detail perjalanan</a></p><p style="font-size:12px;color:#64748b">Simpan email ini. Tautan di atas membuka detail booking TwidyShop Anda.</p></div></div>';
- try{
-  await axios.post('https://api.resend.com/emails',{from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Tiket penerbangan terkonfirmasi - '+String(order.orderId||''),html},{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-flight-'+token},timeout:20000});
-  order.flightEmailSentAt=new Date().toISOString();orders[index]=order;saveFlightOrders(orders);return true;
- }catch(error){console.error('[Resend Flight Email]',order.orderId,error.response?.data||error.message);return false;}
+ const pnrs=[...new Set(bookings.flatMap(b=>(b.airlineLocators||[]).map(x=>x.airlinePnr||x.pnr).filter(Boolean)))];
+ const issued=[...new Set(bookings.flatMap(b=>{const d=b.ticketData||{};return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber,d.confirmationId,d.confirmation_id].filter(Boolean);} ))];
+ const lines=['TWIDYSHOP - DOKUMEN PERJALANAN','KONFIRMASI PEMESANAN PENERBANGAN','','ORDER ID: '+(order.orderId||'-'),'BOOKING REFERENCE: '+(bookings.map(b=>b.bookingRef).filter(Boolean).join(', ')||'-'),'PNR MASKAPAI: '+(pnrs.join(', ')||'-'),'ID PENERBITAN: '+(issued.join(', ')||'Belum tersedia'),'STATUS: TIKET TERKONFIRMASI','','DATA PENUMPANG'];
+ pax.forEach((p,i)=>lines.push((i+1)+'. '+[p.firstName,p.lastName].filter(Boolean).join(' ')+' | '+(p.birthday||'')));
+ lines.push('','RINCIAN PENERBANGAN');
+ segments.forEach((s,i)=>{const from=s.originCode||s.origin?.code||s.originIata||'-',to=s.destinationCode||s.destination?.code||s.destinationIata||'-',air=s.carrier?.marketingName||s.carrier?.name||s.airlineName||'Maskapai',flight=s.flight?.marketingNumber||s.flight?.number||s.flightNumber||'',dep=s.departureTime||s.departureDateTime||s.departure?.dateTime||'-',arr=s.arrivalTime||s.arrivalDateTime||s.arrival?.dateTime||'-';lines.push((i+1)+'. '+air+' '+flight,'   RUTE: '+from+' -> '+to,'   BERANGKAT: '+dep,'   TIBA: '+arr);});
+ lines.push('','CATATAN','Dokumen ini dibuat TwidyShop berdasarkan data booking Nuitee.','Ini bukan file e-ticket resmi yang diterbitkan maskapai.','PNR merupakan kode booking, bukan nomor e-ticket.','Gunakan PNR dan identitas penumpang saat check-in.');
+ const H=842,ops=[];const rect=(x,y,w,h,col)=>ops.push(col+' rg '+x+' '+(H-y-h)+' '+w+' '+h+' re f');const txt=(x,y,size,t,bold=false,col='0.12 0.17 0.25')=>ops.push(col+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+(H-y-size)+' Tm ('+flightPdfEscape(t)+') Tj ET');
+ rect(0,0,595,H,'0.97 0.98 1');rect(0,0,595,105,'0.04 0.09 0.18');rect(0,100,595,5,'0.15 0.48 0.91');txt(38,27,22,'TWIDYSHOP',true,'1 1 1');txt(39,61,9,'FLIGHT DOCUMENT',false,'0.72 0.82 0.96');
+ let y=132;for(const line of lines){if(y>795)break;if(['DATA PENUMPANG','RINCIAN PENERBANGAN','CATATAN'].includes(line)){y+=5;txt(38,y,10,line,true,'0.12 0.34 0.62');y+=20;}else{txt(40,y,line.startsWith('   ')?8:9,line,/^(ORDER ID|BOOKING REFERENCE|PNR MASKAPAI|ID PENERBITAN|STATUS):/.test(line),line.startsWith('   ')?'0.35 0.40 0.49':'0.12 0.17 0.25');y+=line===''?7:14;}}
+ const stream=ops.join('\n'),objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>','<< /Length '+Buffer.byteLength(stream,'ascii')+' >>\nstream\n'+stream+'\nendstream'];let pdf='%PDF-1.4\n',offs=[0];for(let i=0;i<objs.length;i++){offs.push(Buffer.byteLength(pdf,'ascii'));pdf+=(i+1)+' 0 obj\n'+objs[i]+'\nendobj\n';}const x=Buffer.byteLength(pdf,'ascii');pdf+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n';for(let i=1;i<offs.length;i++)pdf+=String(offs[i]).padStart(10,'0')+' 00000 n \n';pdf+='trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF';return Buffer.from(pdf,'ascii');
+}
+async function sendFlightConfirmationEmail(order,orders,index){
+ const key=process.env.RESEND_API_KEY,email=String(order?.contact?.email||'').trim().toLowerCase(),token=String(order?.token||'');
+ if(!key||!email||!token||order.flightEmailSentAt||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||String(order.status||'').toUpperCase()!=='CONFIRMED')return false;
+ const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);if(!bookings.length)return false;
+ const pnrs=[...new Set(bookings.flatMap(b=>(b.airlineLocators||[]).map(x=>x.airlinePnr||x.pnr).filter(Boolean)))];
+ const ids=[...new Set(bookings.flatMap(b=>{const d=b.ticketData||{};return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber].filter(Boolean);}).map(String).filter(n=>!pnrs.some(p=>String(p).toUpperCase()===n.toUpperCase())))];
+ const esc=v=>String(v??'-').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const segments=bookings.flatMap(b=>Array.isArray(b.journey?.segments)?b.journey.segments:[]);
+ const itinerary=segments.map(x=>'<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+esc((x.carrier?.marketingName||x.carrier?.name||x.airlineName||'Maskapai')+' '+(x.flight?.marketingNumber||x.flight?.number||x.flightNumber||''))+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+esc((x.originCode||x.origin?.code||'-')+' → '+(x.destinationCode||x.destination?.code||'-'))+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+esc(x.departureTime||x.departureDateTime||'-')+'</td></tr>').join('');
+ const html='<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#172033;line-height:1.6"><div style="background:#0b1730;color:#fff;padding:22px;border-radius:14px 14px 0 0"><b style="font-size:20px;letter-spacing:2px">TWIDYSHOP</b><div style="color:#bfdbfe">Dokumen perjalanan terlampir</div></div><div style="border:1px solid #e5e7eb;padding:22px;border-radius:0 0 14px 14px"><h2>Pemesanan Anda terkonfirmasi</h2><p>Pembayaran diterima dan Nuitee telah mengonfirmasi booking penerbangan Anda. Dokumen perjalanan PDF TwidyShop terlampir.</p><p><b>Order ID:</b> '+esc(order.orderId)+'<br><b>Booking reference:</b> '+esc(bookings.map(b=>b.bookingRef).filter(Boolean).join(', ')||'-')+'<br><b>PNR maskapai:</b> '+esc(pnrs.join(', ')||'-')+(ids.length?'<br><b>Nomor e-ticket:</b> '+esc(ids.join(', ')):'')+'</p>'+(itinerary?'<table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th align="left">Maskapai</th><th align="left">Rute</th><th align="left">Berangkat</th></tr>'+itinerary+'</table>':'')+'<p style="font-size:12px;color:#64748b">PDF terlampir merupakan dokumen perjalanan yang dibuat TwidyShop dari data Nuitee, bukan file e-ticket resmi maskapai. PNR bukan nomor e-ticket.</p></div></div>';
+ try{const pdf=createFlightTicketPdf(order),filename='Dokumen-Tiket-'+String(order.orderId||'TwidyShop').replace(/[^A-Za-z0-9-]/g,'')+'.pdf';await axios.post('https://api.resend.com/emails',{from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Dokumen tiket penerbangan - '+String(order.orderId||''),html,attachments:[{filename,content:pdf.toString('base64')}]},{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-flight-pdf-v2-'+token},timeout:25000});order.flightEmailSentAt=new Date().toISOString();order.flightEmailType='twidyshop-pdf-v2';orders[index]=order;saveFlightOrders(orders);return true;}catch(error){console.error('[Resend Flight PDF]',order.orderId,error.response?.data||error.message);return false;}
 }
 
 app.post('/api/flights/complete',async(req,res)=>{
