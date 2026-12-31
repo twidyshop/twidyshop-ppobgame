@@ -161,7 +161,7 @@ function showFlightPassengerForm(){
    passengers.push(p);
   });
   const contactParts=String(fd.get('contactName')||'').trim().split(/\s+/);
-  const passengerData={contact:{firstName:contactParts.shift()||'',lastName:contactParts.join(' ')||'-',email:fd.get('email').trim(),phoneCountryCode:String(fd.get('phoneCode')).replace(/\D/g,''),phoneNumber:String(fd.get('phone')).replace(/\\D/g,'')},passengers};
+  const passengerData={contact:{firstName:contactParts.shift()||'',lastName:contactParts.join(' ')||'-',email:fd.get('email').trim(),phoneCountryCode:String(fd.get('phoneCode')).replace(/\D/g,''),phoneNumber:String(fd.get('phone')).replace(/\D/g,'')},passengers};
   const queue=[{offerId:itinerary.offer.offerId,sessionId:itinerary.sessionId,direction:context.trip==='roundtrip'?'roundtrip':'go'}];
   sessionStorage.setItem('twidyFlightQueue',JSON.stringify(queue));sessionStorage.setItem('twidyFlightPassengers',JSON.stringify(passengerData));sessionStorage.removeItem('twidyFlightDone');
   const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Menyiapkan pembayaran...';
