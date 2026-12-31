@@ -1457,7 +1457,7 @@ app.get('/api/transactions', async (req, res) => {
                 status: String(flightOrder.status || '').toUpperCase() === 'CONFIRMED' ? 'SUKSES' : ['FAILED','REJECTED'].includes(String(flightOrder.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
                 payment_status: flightOrder.paymentStatus || 'PENDING',
                 sn: 'Booking ID: ' + String(flightOrder.booking?.bookingId || '-') + '\\nBooking reference: ' + String(flightOrder.booking?.bookingRef || '-') + '\\nPNR: ' + (locators || '-') + '\\nStatus: ' + String(flightOrder.status || 'DIPROSES'),
-                created_at: flightOrder.createdAt, flight_order: true
+                created_at: flightOrder.createdAt, flight_order: true, order_token: flightOrder.token
             }]);
         }
         if (requestedOrderId && /^HT-[A-F0-9]{10}$/i.test(requestedOrderId)) {
