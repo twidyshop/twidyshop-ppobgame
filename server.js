@@ -2448,7 +2448,7 @@ app.post('/api/flights/prebook', async (req,res) => {
   return res.status(400).json({success:false,message:'Periksa data kontak dan seluruh data penumpang. Tanggal lahir, jenis kelamin, kewarganegaraan, serta dokumen perjalanan wajib lengkap.'});
  }
  try{
-  const providerPassengers=cleanPassengers.map(p=>{const out={...p};delete out.nik;if(!out.documentNumber&&p.nik){out.documentType='id_card';out.documentNumber=p.nik;out.documentIssueCountry='ID';}return out;});
+  const providerPassengers=cleanPassengers.map(p=>{const out={...p};delete out.nik;return out;});
   const body={offerId,usePaymentSdk:true,contact:{firstName,lastName,email,phoneCountryCode,phoneNumber},passengers:providerPassengers,...(sessionId?{sessionId}:{})};
   const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/prebooks',body,nuiteeRequestConfig(cfg.apiKey,90000));
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Prebook penerbangan gagal.');
