@@ -2439,12 +2439,12 @@ app.post('/api/flights/prebook', async (req,res) => {
  const phoneNumber=String(contact.phoneNumber||'').replace(/\D/g,'').slice(0,20);
  const cleanPassengers=passengers.slice(0,17).map(p=>({
   passengerType:Number(p.passengerType),firstName:String(p.firstName||'').trim().slice(0,80),lastName:String(p.lastName||'').trim().slice(0,80),
-  birthday:String(p.birthday||''),gender:String(p.gender||'').toUpperCase(),nationality:String(p.nationality||'').toUpperCase(),nik:String(p.nik||'').replace(/\\D/g,'').slice(0,16),
+  birthday:String(p.birthday||''),gender:String(p.gender||'').toUpperCase(),nationality:String(p.nationality||'').toUpperCase(),nik:String(p.nik||'').replace(/\D/g,'').slice(0,16),
   ...(p.documentType?{documentType:String(p.documentType).toLowerCase()}:{}),...(p.documentNumber?{documentNumber:String(p.documentNumber).trim().slice(0,40)}:{}),
   ...(p.documentIssueCountry?{documentIssueCountry:String(p.documentIssueCountry).toUpperCase()}:{}),...(p.documentExpiry?{documentExpiry:String(p.documentExpiry)}:{})
  }));
  const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'));
- if(!offerId||offerId.length>5000||sessionId.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!firstName||!lastName||phoneCountryCode.length<1||phoneNumber.length<6||!cleanPassengers.length||cleanPassengers.some(p=>![0,1,2].includes(p.passengerType)||!p.firstName||!p.lastName||!validDate(p.birthday)||!['M','F'].includes(p.gender)||!/^[A-Z]{2}$/.test(p.nationality)||(p.nationality==='ID'&&!/^\\d{16}$/.test(p.nik))||(p.nik&&!/^\\d{16}$/.test(p.nik))||(p.documentExpiry&&!validDate(p.documentExpiry))||(p.documentNumber&&!p.documentType)||(p.documentIssueCountry&&!/^[A-Z]{2}$/.test(p.documentIssueCountry)))){
+ if(!offerId||offerId.length>5000||sessionId.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!firstName||!lastName||phoneCountryCode.length<1||phoneNumber.length<6||!cleanPassengers.length||cleanPassengers.some(p=>![0,1,2].includes(p.passengerType)||!p.firstName||!p.lastName||!validDate(p.birthday)||!['M','F'].includes(p.gender)||!/^[A-Z]{2}$/.test(p.nationality)||(p.nationality==='ID'&&!/^\d{16}$/.test(p.nik))||(p.nik&&!/^\d{16}$/.test(p.nik))||(p.documentExpiry&&!validDate(p.documentExpiry))||(p.documentNumber&&!p.documentType)||(p.documentIssueCountry&&!/^[A-Z]{2}$/.test(p.documentIssueCountry)))){
   return res.status(400).json({success:false,message:'Periksa data kontak dan seluruh data penumpang. Tanggal lahir, jenis kelamin, kewarganegaraan, serta dokumen perjalanan wajib lengkap.'});
  }
  try{
