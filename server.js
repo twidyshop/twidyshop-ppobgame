@@ -2425,7 +2425,8 @@ app.post('/api/flights/verify',async(req,res)=>{
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Verifikasi tiket gagal.');
   const first=Array.isArray(response.data?.data)?response.data.data[0]:null,journey=first?.journey||first;
   if(!journey||typeof journey!=='object')throw new Error('Provider tidak mengembalikan detail verifikasi tiket.');
-  return res.json({success:true,journey,changes:first?.changes||null});
+  const bookingRequirements=first?.bookingRequirements||journey.bookingRequirements||first?.requirements||journey.requirements||null;
+  return res.json({success:true,journey,changes:first?.changes||journey.changes||null,bookingRequirements});
  }catch(error){
   const detail=error.response?.data?.error?.message||error.response?.data?.error?.description||error.response?.data?.message;
   console.error('[Nuitee Flights Verify]',error.response?.status||'',detail||error.message);
