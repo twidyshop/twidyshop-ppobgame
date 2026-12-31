@@ -2463,20 +2463,91 @@
             const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             const win = window.open('', '_blank');
             if (!win) { alert('Izinkan pop-up untuk membuka detail tiket.'); return; }
-            win.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detail Tiket Pesawat</title><style>body{font:14px Arial;color:#172033;max-width:800px;margin:24px auto;padding:0 16px}.card{border:1px solid #cbd5e1;border-radius:12px;padding:16px;margin:14px 0}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #e2e8f0}button{padding:10px 16px;background:#1d4ed8;color:white;border:0;border-radius:8px}@media print{button{display:none}}</style></head><body>Memuat detail tiket...</body></html>');
+            win.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detail Tiket · TwidyShop</title><style>
+                :root{color-scheme:dark;--bg:#080f20;--panel:#111d34;--line:#263653;--muted:#9aabc5;--blue:#60a5fa;--text:#f8fafc}
+                *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#17396b 0,transparent 45%),var(--bg);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text);min-height:100vh}
+                .shell{width:min(900px,100%);margin:0 auto;padding:24px 16px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+                .brand{font-size:12px;letter-spacing:.18em;font-weight:900;color:#bfdbfe}.brand b{color:#60a5fa}.eyebrow{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.16em;font-weight:800;margin:0 0 7px}
+                h1{font-size:clamp(25px,5vw,34px);letter-spacing:-.04em;margin:0;font-weight:850}.sub{color:var(--muted);margin:7px 0 0;overflow-wrap:anywhere}
+                .actions{display:flex;gap:9px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 15px;border-radius:12px;text-decoration:none;font-weight:800;font-size:13px;border:1px solid var(--line);color:#dbeafe;background:#172844;cursor:pointer}
+                .btn.primary{background:linear-gradient(135deg,#2563eb,#3b82f6);border-color:#3b82f6;color:white}.hero{padding:21px;border:1px solid #29466f;border-radius:20px;background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(17,29,52,.96) 58%);box-shadow:0 20px 60px #02061766;margin:18px 0}
+                .statusline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pill{display:inline-flex;align-items:center;gap:7px;border-radius:99px;padding:7px 11px;background:#123b31;color:#86efac;font-size:11px;font-weight:900;letter-spacing:.04em}.dot{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 10px #4ade80}
+                .amount{font-size:clamp(23px,5vw,30px);font-weight:900;letter-spacing:-.04em;margin-top:16px}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+                .card{min-width:0;background:rgba(17,29,52,.88);border:1px solid var(--line);border-radius:17px;padding:17px;margin:13px 0;box-shadow:0 10px 30px #02061722}
+                .card h2{font-size:15px;margin:0 0 13px;font-weight:850}.card h3{font-size:13px;margin:0 0 10px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px}.meta small{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}.meta strong{display:block;overflow-wrap:anywhere;font-size:13px}
+                .segment{position:relative;padding:16px;border:1px solid #2b4162;border-radius:15px;background:linear-gradient(145deg,#142541,#101a2d);margin:11px 0}.seghead{display:flex;align-items:center;justify-content:space-between;gap:10px}.airline{font-weight:850}.flightno{color:#bfdbfe;font-size:12px;font-weight:800}
+                .route{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:18px 0 13px}.airport strong{font-size:25px;letter-spacing:-.04em}.airport small{display:block;color:var(--muted);margin-top:4px}.airport:last-child{text-align:right}.plane{color:var(--blue);font-size:18px}
+                .times{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:12px}.times small{display:block;color:var(--muted);font-size:10px;margin-bottom:4px}.times b{font-size:12px}
+                .rows{display:grid;gap:0}.row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #263653}.row:last-child{border-bottom:0}.row span{color:var(--muted)}.row strong{text-align:right;overflow-wrap:anywhere}
+                .notice{font-size:12px;line-height:1.6;color:#a9bad2;background:#0b172b;border:1px solid #263653;border-radius:12px;padding:12px;margin-top:13px}.empty{color:var(--muted);padding:14px 0}
+                footer{color:#71829c;text-align:center;font-size:11px;margin-top:24px}
+                @media(max-width:560px){.shell{padding:18px 12px 34px}.top{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}.card{padding:14px}.hero{padding:17px}.actions{width:100%}.btn{flex:1}.airport strong{font-size:22px}}
+                @media print{ :root{color-scheme:light}body{background:#fff;color:#172033}.shell{width:100%;padding:0}.hero,.card,.segment{background:#fff;color:#172033;border:1px solid #cbd5e1;box-shadow:none}.muted,.sub,.eyebrow,.meta small,.airport small,.times small,.row span,.notice,footer{color:#475569}.notice{background:#f8fafc;border-color:#cbd5e1}.actions{display:none}.pill{background:#dcfce7;color:#166534}.flightno{color:#1d4ed8}}
+            </style></head><body><main class="shell"><div class="muted">Memuat detail tiket...</div></main></body></html>');
             try {
                 const res = await fetch('/api/flights/order/' + encodeURIComponent(token), {cache:'no-store'});
                 const data = await res.json();
                 if (!res.ok || !data.success || !data.order) throw new Error(data.message || 'Detail tiket tidak ditemukan.');
-                const o=data.order, bookings=Array.isArray(o.bookings)&&o.bookings.length?o.bookings:[o];
-                const segments=o.journey?.segments||bookings.flatMap(b=>b.journey?.segments||[]);
-                const fmt=v=>{if(!v)return '-';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'});}; const rows=segments.map(x=>{const origin=x.originCode||x.origin?.code||x.origin?.airportCode||x.origin||'Asal';const dest=x.destinationCode||x.destination?.code||x.destination?.airportCode||x.destination||'Tujuan';const airline=x.airlineName||x.airline?.name||x.carrierName||x.carrier?.name||'';const flight=x.flightNumber||x.flightNo||x.marketingFlightNumber||'';const dep=x.departureDateTime||x.departureAt||x.departure?.at||x.departure||'';const arr=x.arrivalDateTime||x.arrivalAt||x.arrival?.at||x.arrival||'';return '<div class="row"><span><b>'+esc(airline||'Penerbangan')+'</b> '+esc(flight)+'<br>'+esc(origin)+' → '+esc(dest)+'<br>Berangkat: '+esc(fmt(dep))+'<br>Tiba: '+esc(fmt(arr))+'</span><span>'+esc(x.cabinClass||x.cabin||'')+'</span></div>';}).join('');
-                const passengers=Array.isArray(o.passengers)&&o.passengers.length?o.passengers:bookings.flatMap(b=>b.passengers||[]); const pax=passengers.map((p,i)=>'<div class="row"><span><b>'+esc([p.firstName,p.lastName,p.givenName,p.surname].filter(Boolean).join(' ')||p.name||('Penumpang '+(i+1)))+'</b><br>'+esc(p.passengerType===1?'Dewasa':p.passengerType===2?'Anak':p.passengerType===3?'Bayi':p.passengerType||'Penumpang')+' · '+esc(p.gender||'-')+' · '+esc(p.nationality||'-')+'<br>Tanggal lahir: '+esc(p.birthday||p.dateOfBirth||'-')+'</span><span>'+esc(p.documentNumber||'')+'</span></div>').join('');
-                const book=bookings.map((b,i)=>'<section class="card"><h3>Pemesanan '+(i+1)+'</h3><div class="row"><span>Status</span><b>'+esc(b.status||o.status)+'</b></div><div class="row"><span>Booking ID</span><b>'+esc(b.bookingId||o.bookingId)+'</b></div><div class="row"><span>Booking reference</span><b>'+esc(b.bookingRef||o.bookingRef)+'</b></div><div class="row"><span>PNR maskapai</span><b>'+esc((b.airlineLocators||[]).map(x=>x.airlinePnr||x.pnr||'').filter(Boolean).join(', ')||'-')+'</b></div></section>').join('');
-                win.document.body.innerHTML='<h1>Detail Tiket Pesawat</h1><p>Order ID: <b>'+esc(o.orderId)+'</b></p><section class="card"><div class="row"><span>Status booking</span><b>'+esc(o.status)+'</b></div><div class="row"><span>Pembayaran</span><b>'+esc(o.paymentStatus)+'</b></div><div class="row"><span>Nama pemesan</span><b>'+esc([o.contact?.firstName,o.contact?.lastName].filter(Boolean).join(' '))+'</b></div><div class="row"><span>Email</span><b>'+esc(o.contact?.email)+'</b></div></section><section class="card"><h3>Rute penerbangan</h3>'+(rows||'<p>Rincian segmen belum tersedia.</p>')+'</section><section class="card"><h3>Penumpang</h3>'+(pax||'<p>Data penumpang belum tersedia.</p>')+'</section>'+book+'<p>PNR adalah kode booking maskapai, bukan nomor e-ticket. Nomor tiket/PDF hanya bisa ditampilkan jika Nuitee menyediakannya.</p><button onclick="window.open(&quot;/api/flights/invoice/&quot;+encodeURIComponent(token),&quot;_blank&quot;)">Booking Invoice (PDF)</button><button onclick="window.print()">Cetak detail</button>';
-            } catch(e) { win.document.body.innerHTML='<h2>Gagal memuat detail</h2><p>'+esc(e.message)+'</p>'; }
+                const o = data.order;
+                const bookings = Array.isArray(o.bookings) && o.bookings.length ? o.bookings : [o];
+                const pick = (...values) => values.find(v => v !== undefined && v !== null && v !== '');
+                const list = value => Array.isArray(value) ? value : [];
+                const dateValue = value => {
+                    if (!value) return '';
+                    if (typeof value === 'string' || typeof value === 'number') return value;
+                    return pick(value.dateTime, value.datetime, value.localDateTime, value.at, value.time, value.date, '');
+                };
+                const fmt = value => {
+                    const raw = dateValue(value);
+                    if (!raw) return 'Jadwal belum tersedia';
+                    const d = new Date(raw);
+                    return Number.isNaN(d.getTime()) ? String(raw) : d.toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'});
+                };
+                const airportCode = value => typeof value === 'string' ? value : pick(value?.code,value?.iataCode,value?.airportCode,value?.iata,value?.name,'-');
+                const airportName = value => typeof value === 'object' && value ? pick(value.name,value.airportName,value.city,'') : '';
+                const segmentSources = [o.journey, ...bookings.map(b=>b.journey), ...bookings];
+                const segments = [];
+                for (const source of segmentSources) {
+                    for (const candidate of [...list(source?.segments),...list(source?.flightSegments),...list(source?.legs)]) {
+                        if (candidate && !segments.includes(candidate)) segments.push(candidate);
+                    }
+                }
+                const money = (value,currency) => Number.isFinite(Number(value)) ? new Intl.NumberFormat('id-ID',{style:'currency',currency:currency||'IDR',maximumFractionDigits:0}).format(Number(value)) : '-';
+                const currency = pick(o.currency,bookings[0]?.pricing?.currency,'IDR');
+                const status = String(o.status||'').toUpperCase();
+                const statusLabel = status === 'CONFIRMED' ? 'TIKET TERKONFIRMASI' : status.replaceAll('_',' ');
+                const rows = segments.map((x,i) => {
+                    const from = pick(x.originCode,x.originIata,airportCode(x.origin),x.departure?.airportCode,'-');
+                    const to = pick(x.destinationCode,x.destinationIata,airportCode(x.destination),x.arrival?.airportCode,'-');
+                    const fromName = pick(x.originName,airportName(x.origin),'');
+                    const toName = pick(x.destinationName,airportName(x.destination),'');
+                    const airline = pick(x.airlineName,x.airline?.name,x.carrierName,x.carrier?.name,x.operatingCarrier?.name,'Maskapai');
+                    const flight = pick(x.flightNumber,x.flightNo,x.marketingFlightNumber,x.carrier?.flightNumber,x.flight?.number,'');
+                    const dep = pick(x.departureDateTime,x.departureAt,x.departure?.dateTime,x.departure?.datetime,x.departure?.at,x.departure?.time,x.departure,'');
+                    const arr = pick(x.arrivalDateTime,x.arrivalAt,x.arrival?.dateTime,x.arrival?.datetime,x.arrival?.at,x.arrival?.time,x.arrival,'');
+                    const cabin = pick(x.cabinClass,x.cabin,x.cabinName,x.fare?.cabin,'');
+                    const baggage = pick(x.baggage,x.baggageAllowance,x.checkedBaggage,x.fare?.baggage,x.fare?.baggageAllowance,'');
+                    const baggageText = typeof baggage === 'object' ? pick(baggage.description,baggage.text,baggage.quantity ? (baggage.quantity+' '+(baggage.unit||'bagasi')) : '',JSON.stringify(baggage)) : baggage;
+                    return '<article class="segment"><div class="seghead"><span class="airline">'+esc(airline)+'</span><span class="flightno">'+esc(flight||'Nomor penerbangan belum tersedia')+'</span></div><div class="route"><div class="airport"><strong>'+esc(from)+'</strong><small>'+esc(fromName)+'</small></div><div class="plane">✈</div><div class="airport"><strong>'+esc(to)+'</strong><small>'+esc(toName)+'</small></div></div><div class="times"><div><small>BERANGKAT</small><b>'+esc(fmt(dep))+'</b></div><div><small>TIBA</small><b>'+esc(fmt(arr))+'</b></div></div><div class="muted" style="font-size:11px;margin-top:10px">'+[cabin?'Kabin: '+esc(cabin):'',baggageText?'Bagasi: '+esc(baggageText):''].filter(Boolean).join(' · ')+'</div></article>';
+                }).join('');
+                const passengers = Array.isArray(o.passengers)&&o.passengers.length ? o.passengers : bookings.flatMap(b=>list(b.passengers));
+                const pax = passengers.map((p,i) => {
+                    const name = pick([p.firstName,p.lastName].filter(Boolean).join(' '),[p.givenName,p.surname].filter(Boolean).join(' '),p.name,'Penumpang '+(i+1));
+                    const type = Number(p.passengerType)===0||Number(p.passengerType)===1?'Dewasa':Number(p.passengerType)===2?'Anak':Number(p.passengerType)===3?'Bayi':pick(p.passengerType,'Penumpang');
+                    return '<div class="row"><div><strong>'+esc(name)+'</strong><div class="muted" style="font-size:11px;margin-top:4px">'+esc(type)+' · '+esc(p.gender||'-')+' · '+esc(p.nationality||'-')+'</div><div class="muted" style="font-size:11px;margin-top:4px">Tanggal lahir: '+esc(p.birthday||p.dateOfBirth||'-')+'</div></div><strong>'+esc(p.documentNumber||'')+'</strong></div>';
+                }).join('');
+                const bookingHtml = bookings.map((b,i) => {
+                    const pnr = list(b.airlineLocators).map(x=>pick(x.airlinePnr,x.pnr,x.locator,x.reference,'')).filter(Boolean).join(', ')||'-';
+                    const ticket = pick(b.ticketData?.ticketNumber,b.ticketData?.ticketNo,b.ticketData?.number,b.ticketData?.documentNumber,'');
+                    return '<section class="card"><h2>Referensi booking '+(i+1)+'</h2><div class="rows"><div class="row"><span>Status</span><strong>'+esc(b.status||o.status||'-')+'</strong></div><div class="row"><span>Booking ID</span><strong>'+esc(b.bookingId||o.bookingId||'-')+'</strong></div><div class="row"><span>Booking reference</span><strong>'+esc(b.bookingRef||o.bookingRef||'-')+'</strong></div><div class="row"><span>PNR maskapai</span><strong>'+esc(pnr)+'</strong></div>'+(ticket?'<div class="row"><span>Nomor tiket</span><strong>'+esc(ticket)+'</strong></div>':'')+'</div></section>';
+                }).join('');
+                const amount = money(o.amount,currency);
+                const invoiceUrl = '/api/flights/invoice/' + encodeURIComponent(token);
+                win.document.querySelector('.shell').innerHTML = '<div class="top"><div><div class="brand">TWIDY<b>SHOP</b> · FLIGHT</div><p class="eyebrow" style="margin-top:18px">E-ticket & booking details</p><h1>Detail perjalanan</h1><p class="sub">Order ID · '+esc(o.orderId)+'</p></div><div class="actions"><a class="btn primary" href="'+esc(invoiceUrl)+'" target="_blank" rel="noopener">↓ Booking Invoice PDF</a><button class="btn" onclick="window.print()">Cetak detail</button></div></div><section class="hero"><div class="statusline"><span class="pill"><i class="dot"></i>'+esc(statusLabel)+'</span><span class="muted" style="font-size:11px">Pembayaran '+esc(o.paymentStatus||'-')+'</span></div><div class="amount">'+esc(amount)+'</div><div class="muted" style="font-size:11px;margin-top:3px">Total pembayaran · '+esc(currency)+'</div></section><div class="grid"><section class="card"><h2>Informasi pemesan</h2><div class="rows"><div class="row"><span>Nama</span><strong>'+esc([o.contact?.firstName,o.contact?.lastName].filter(Boolean).join(' ')||'-')+'</strong></div><div class="row"><span>Email</span><strong>'+esc(o.contact?.email||'-')+'</strong></div></div></section><section class="card"><h2>Penumpang</h2>'+(pax||'<p class="empty">Data penumpang belum tersedia.</p>')+'</section></div><section class="card"><h2>Rincian penerbangan</h2>'+(rows||'<p class="empty">Detail jadwal dan maskapai belum dikirim pada data booking yang tersimpan. Silakan cek Booking Confirmation dari Nuitee.</p>')+'</section>'+bookingHtml+'<div class="notice">PNR adalah kode booking maskapai, bukan nomor e-ticket. Gunakan Booking Confirmation resmi untuk melihat rincian penerbangan dan ketentuan perjalanan lengkap.</div><footer>TwidyShop · Simpan Order ID ini untuk bantuan pemesanan.</footer>';
+            } catch(e) {
+                win.document.querySelector('.shell').innerHTML = '<section class="card"><h2>Detail tiket belum dapat dimuat</h2><p class="muted">'+esc(e.message)+'</p></section>';
+            }
         }
-
         async function searchTransaction() {
             const query = document.getElementById('searchOrderId').value.trim();
             const tbody = document.getElementById('transactionResultBody');
