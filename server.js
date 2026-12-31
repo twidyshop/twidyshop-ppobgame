@@ -2546,9 +2546,9 @@ app.get('/api/flights/order/:token', async (req,res)=>{
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan tidak ditemukan.'});
  const order=orders[index],cfg=getNuiteeFlightsConfig();
  const trackedBookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
- if(cfg&&order.environment===cfg.environment&&trackedBookings.length&&trackedBookings.some(booking=>!['CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(booking.status||'').toUpperCase())&&(!['CONFIRMED'].includes(String(booking.status||'').toUpperCase())||!booking.ticketData))){
+ if(cfg&&order.environment===cfg.environment&&trackedBookings.length&&trackedBookings.some(booking=>!['CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(booking.status||'').toUpperCase())&&(!['CONFIRMED'].includes(String(booking.status||'').toUpperCase())||!booking.ticketData||!Array.isArray(booking.journey?.segments)||!booking.journey.segments.length))){
   for(let i=0;i<trackedBookings.length;i++){
-   const current=trackedBookings[i];if(!current.bookingId||['CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(current.status||'').toUpperCase())||(String(current.status||'').toUpperCase()==='CONFIRMED'&&current.ticketData))continue;
+   const current=trackedBookings[i];if(!current.bookingId||['CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(current.status||'').toUpperCase())||(String(current.status||'').toUpperCase()==='CONFIRMED'&&current.ticketData&&Array.isArray(current.journey?.segments)&&current.journey.segments.length))continue;
    try{
     const latest=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(current.bookingId),nuiteeRequestConfig(cfg.apiKey,20000));
     const payload=latest.data?.data??latest.data??{},result=Array.isArray(payload)?payload[0]:payload,booking=result?.booking||result;
