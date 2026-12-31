@@ -2449,6 +2449,8 @@ const flightPublicOrder = order => {
   contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email, phoneCountryCode: order.contact.phoneCountryCode || null, phoneNumber: order.contact.phoneNumber || null } : null,
   passengers: Array.isArray(order.passengers) && order.passengers.length ? order.passengers : (Array.isArray(order.booking?.passengers) ? order.booking.passengers : []),
   journey: order.booking?.journey || order.journey || null,
+  baggage: order.baggage || order.booking?.journey?.baggage || order.journey?.baggage || null,
+  segmentFares: Array.isArray(order.segmentFares) ? order.segmentFares : [], fare: order.fare || null,
   bookingId: order.booking?.bookingId || null, bookingRef: order.booking?.bookingRef || null,
   airlineLocators: Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators : [],
   ticketData: order.booking?.ticketData || null,
@@ -2494,7 +2496,10 @@ app.post('/api/flights/prebook', async (req,res) => {
    token,orderId:'FL-'+crypto.randomBytes(5).toString('hex').toUpperCase(),status:'PAYMENT_PENDING',paymentStatus:'PENDING',
    environment:cfg.environment,prebookId:data.prebookId,transactionId:data.transactionId,
    amount,currency,contact:{firstName,lastName,email,phoneCountryCode,phoneNumber},
-   passengers:cleanPassengers,journey:data.booking?.journey||null,createdAt:new Date().toISOString()
+   passengers:cleanPassengers,journey:data.booking?.journey||null,
+   baggage:req.body?.baggage??data.booking?.journey?.baggage??null,
+   segmentFares:Array.isArray(req.body?.segmentFares)?req.body.segmentFares.slice(0,30):[],fare:req.body?.fare&&typeof req.body.fare==='object'?req.body.fare:null,
+   createdAt:new Date().toISOString()
   };
   orders.push(order);saveFlightOrders(orders);
   return res.json({success:true,orderToken:token,amount,currency,publicKey:cfg.environment==='production'?'live':'sandbox',secretKey:data.secretKey,
