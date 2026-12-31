@@ -2591,6 +2591,16 @@
                 win.document.querySelector('.shell').innerHTML = '<section class="card"><h2>Detail tiket belum dapat dimuat</h2><p class="muted">'+esc(e.message)+'</p></section>';
             }
         }
+        // Deep-link tiket dijalankan langsung dari halaman utama, tidak bergantung pada flights.js/defer.
+        window.showFlightOrderDetails = showFlightOrderDetails;
+        (() => {
+            const params = new URLSearchParams(window.location.search);
+            const flightOrder = params.get('flight_order');
+            if (flightOrder && /^[a-f0-9]{48}(?:,[a-f0-9]{48})*$/i.test(flightOrder)) {
+                window.__twidyFlightOrderOpening = true;
+                showFlightOrderDetails(flightOrder, true);
+            }
+        })();
         async function searchTransaction() {
             const query = document.getElementById('searchOrderId').value.trim();
             const tbody = document.getElementById('transactionResultBody');
