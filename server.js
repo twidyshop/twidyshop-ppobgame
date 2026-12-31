@@ -2446,7 +2446,8 @@ const flightPublicOrder = order => {
  return {
   orderToken: order.token, orderId: order.orderId, status: order.status, paymentStatus: order.paymentStatus,
   amount: order.amount, currency: order.currency, createdAt: order.createdAt,
-  contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email } : null,
+  contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email, phoneCountryCode: order.contact.phoneCountryCode || null, phoneNumber: order.contact.phoneNumber || null } : null,
+  passengers: Array.isArray(order.booking?.passengers) ? order.booking.passengers : (Array.isArray(order.passengers) ? order.passengers : []),
   journey: order.booking?.journey || order.journey || null,
   bookingId: order.booking?.bookingId || null, bookingRef: order.booking?.bookingRef || null,
   airlineLocators: Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators : [],
