@@ -2463,7 +2463,7 @@
             const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             const win = window.open('', '_blank');
             if (!win) { alert('Izinkan pop-up untuk membuka detail tiket.'); return; }
-            win.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detail Tiket · TwidyShop</title><style>
+            win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detail Tiket · TwidyShop</title><style>
                 :root{color-scheme:dark;--bg:#080f20;--panel:#111d34;--line:#263653;--muted:#9aabc5;--blue:#60a5fa;--text:#f8fafc}
                 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#17396b 0,transparent 45%),var(--bg);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text);min-height:100vh}
                 .shell{width:min(900px,100%);margin:0 auto;padding:24px 16px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
@@ -2483,7 +2483,7 @@
                 footer{color:#71829c;text-align:center;font-size:11px;margin-top:24px}
                 @media(max-width:560px){.shell{padding:18px 12px 34px}.top{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}.card{padding:14px}.hero{padding:17px}.actions{width:100%}.btn{flex:1}.airport strong{font-size:22px}}
                 @media print{ :root{color-scheme:light}body{background:#fff;color:#172033}.shell{width:100%;padding:0}.hero,.card,.segment{background:#fff;color:#172033;border:1px solid #cbd5e1;box-shadow:none}.muted,.sub,.eyebrow,.meta small,.airport small,.times small,.row span,.notice,footer{color:#475569}.notice{background:#f8fafc;border-color:#cbd5e1}.actions{display:none}.pill{background:#dcfce7;color:#166534}.flightno{color:#1d4ed8}}
-            </style></head><body><main class="shell"><div class="muted">Memuat detail tiket...</div></main></body></html>');
+            </style></head><body><main class="shell"><div class="muted">Memuat detail tiket...</div></main></body></html>`);
             try {
                 const res = await fetch('/api/flights/order/' + encodeURIComponent(token), {cache:'no-store'});
                 const data = await res.json();
