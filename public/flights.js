@@ -57,7 +57,7 @@ let activeStop='all',activeTime='all',activeAirlines=new Set(),maxFlightPrice=In
 const chip=(label,value,active,attrs='')=>'<button type="button" '+attrs+' data-value="'+esc(value)+'" class="shrink-0 rounded-full border px-3 py-2 text-[10px] font-bold '+(active?'border-sky-300 bg-sky-300/15 text-sky-100':'border-slate-600 bg-[#111e32] text-slate-300')+'">'+esc(label)+'</button>';
 const flightStartHour=j=>{const v=j.segments?.[0]?.departureTime;const d=new Date(v);return Number.isNaN(d.getTime())?Number(String(v||'').slice(11,13)):d.getHours();};
 const airlineName=j=>j.segments?.[0]?.carrier?.marketingName||j.segments?.[0]?.carrier?.operatingName||'Maskapai';
-const fareKey=(j)=>String(j.segments?.map(s=>(s.flight?.marketingNumber||'')+s.departureTime).join('|')||j.segments?.[0]?.departureTime||Math.random());
+const fareKey=(j)=>String(j?.journeyKey||j?.id||j?.segments?.map(s=>[s?.carrier?.marketingCode||s?.carrier?.operatingCode||'',s?.flight?.marketingNumber||'',s?.departureTime||'',s?.arrivalTime||'',s?.originCode||'',s?.destinationCode||''].join(':')).join('|')||j?.offers?.map(o=>o?.offerId||'').filter(Boolean).join('|')||JSON.stringify(j||{}));
 const paxTotal=()=>Math.max(1,Number(context?.adults||1)+Number(context?.children||0)+Number(context?.infants||0));
 window.searchFlights=async e=>{
  if(e)e.preventDefault();
@@ -76,9 +76,9 @@ async function loadFlightLeg(direction){
  try{
   const response=await fetch('/api/flights/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({legs:[leg],adults:context.adults,children:context.children,infants:context.infants,cabinClass:String(context.cabin).toUpperCase(),currency:'IDR'})});
   const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||'Pencarian penerbangan gagal.');
-  results=Array.isArray(payload.data)?payload.data:[];flightSessionId=String(payload.sessionId||'');legResults[direction]=results;legSessionIds[direction]=flightSessionId;roundTripStep=direction;selectedFares={};activeStop='all';activeTime='all';activeAirlines.clear();maxFlightPrice=Infinity;
+  const returned=Array.isArray(payload.data)?payload.data:[];results=returned.filter(j=>{const segments=Array.isArray(j?.segments)?j.segments:[],first=segments[0],last=segments[segments.length-1];const from=String(first?.originCode||'').toUpperCase(),to=String(last?.destinationCode||'').toUpperCase();return !from||!to||(from===leg.origin&&to===leg.destination);});flightSessionId=String(payload.sessionId||'');legResults[direction]=results;legSessionIds[direction]=flightSessionId;roundTripStep=direction;selectedFares={};activeStop='all';activeTime='all';activeAirlines.clear();maxFlightPrice=Infinity;
   renderFlightResults();if(results.length){$('flightResultsSection').classList.remove('hidden');$('flightResultsTitle').textContent=back?'Pilih penerbangan pulang':'Pilih penerbangan pergi';$('flightResultsMeta').textContent=(back?context.destination+' → '+context.origin+' · '+dateText(context.ret):context.origin+' → '+context.destination+' · '+dateText(context.depart))+' · '+paxTotal()+' penumpang';}
-  else showMessage(back?'Penerbangan pulang tidak ditemukan.':'Penerbangan pergi tidak ditemukan.',false);
+  else showMessage(back?'Penerbangan pulang untuk rute '+leg.origin+' → '+leg.destination+' tidak ditemukan.':'Penerbangan pergi tidak ditemukan.',false);
  }catch(error){showMessage(error.message||'Pencarian penerbangan gagal.',true);}
  finally{$('flightSearchState').classList.add('hidden');if(button){button.disabled=false;button.innerHTML='<i class="fas fa-search mr-2"></i>Cari Penerbangan';}}
 }
