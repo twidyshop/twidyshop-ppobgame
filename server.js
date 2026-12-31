@@ -2747,26 +2747,26 @@ app.get('/api/flights/ticket-info/:token', async (req,res)=>{
 });
 
 app.get('/api/flights/invoice/:token', async (req,res)=>{
- const token=String(req.params.token||'').toLowerCase();
- if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
- const order=readFlightOrders().find(x=>x.token===token);
- if(!order)return res.status(404).json({success:false,message:'Pesanan pesawat tidak ditemukan.'});
- if(String(order.status||'').toUpperCase()!=='CONFIRMED')return res.status(409).json({success:false,message:'Invoice tersedia setelah tiket terkonfirmasi.'});
- const cfg=getNuiteeFlightsConfig();
- if(!cfg||order.environment!==cfg.environment)return res.status(503).json({success:false,message:'Konfigurasi Nuitee untuk environment pesanan tidak tersedia.'});
- const bookingId=String(order.booking?.bookingId||order.bookings?.[0]?.bookingId||'').trim();
- if(!bookingId)return res.status(404).json({success:false,message:'Booking ID Nuitee belum tersedia.'});
+ const tokens=String(req.params.token||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+ if(!tokens.length||tokens.length>4||tokens.some(x=>!/^[a-f0-9]{48}$/.test(x)))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
+ const all=readFlightOrders(),orders=tokens.map(token=>all.find(x=>x.token===token));
+ if(orders.some(x=>!x))return res.status(404).json({success:false,message:'Pesanan pesawat tidak ditemukan.'});
+ if(orders.some(x=>String(x.status||'').toUpperCase()!=='CONFIRMED'))return res.status(409).json({success:false,message:'E-ticket dan invoice tersedia setelah seluruh penerbangan terkonfirmasi.'});
+ const bookings=orders.flatMap(o=>Array.isArray(o.bookings)&&o.bookings.length?o.bookings:(o.booking?[o.booking]:[]));
+ if(!bookings.length||bookings.some(b=>!b.bookingId))return res.status(409).json({success:false,message:'Data booking Nuitee belum lengkap untuk membuat dokumen.'});
+ const order={...orders[0],orderId:orders.map(o=>o.orderId).filter(Boolean).join(' + '),amount:orders.reduce((sum,o)=>sum+Number(o.amount||0),0),bookings,booking:bookings[0],passengers:[...new Map(orders.flatMap(o=>Array.isArray(o.passengers)?o.passengers:[]).map(p=>[String(p.firstName||p.givenName||'')+'|'+String(p.lastName||p.surname||''),p])).values()],contact:orders[0].contact};
  try{
   const pdf=createFlightTicketPdf(order);
   if(pdf.length<8||pdf.subarray(0,5).toString('ascii')!=='%PDF-')throw new Error('Dokumen PDF TwidyShop tidak valid.');
+  const filename='E-Ticket-Invoice-'+String(orders[0].orderId||'flight').replace(/[^a-z0-9_-]/gi,'')+'.pdf';
   res.setHeader('Content-Type','application/pdf');
-  res.setHeader('Content-Disposition','inline; filename="E-Ticket-Invoice-'+String(order.orderId||'flight').replace(/[^a-z0-9_-]/gi,'')+'.pdf"');
-  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('Content-Disposition','inline; filename="'+filename+'"');
+  res.setHeader('Cache-Control','no-store, no-cache, must-revalidate');
+  res.setHeader('X-Content-Type-Options','nosniff');
   return res.status(200).send(pdf);
  }catch(error){
-  const detail=error.response?.data?Buffer.from(error.response.data).toString('utf8').slice(0,300):error.message;
-  console.error('[Nuitee Flights Invoice]',bookingId,error.response?.status||'',detail);
-  return res.status(502).json({success:false,message:'Invoice Nuitee belum dapat diambil: '+String(detail||'silakan coba lagi').slice(0,220)});
+  console.error('[TwidyShop Flight PDF]',orders[0].orderId,error.message);
+  return res.status(500).json({success:false,message:'Dokumen E-Ticket + Invoice gagal dibuat. Silakan coba lagi.'});
  }
 });
 
