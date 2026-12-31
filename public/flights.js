@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-let trip='oneway', results=[], context=null, flightSessionId='', selectedLegOffers={go:null,back:null}, legResults={go:null,back:null}, legSessionIds={go:'',back:''};
+let trip='oneway', results=[], context=null, flightSessionId='', selectedLegOffers={go:null,back:null}, legResults={go:null,back:null}, legSessionIds={go:'',back:''}, roundTripJourneys=[], roundTripSources={}, roundTripOutboundKey='';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateVal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -59,6 +59,28 @@ const flightStartHour=j=>{const v=j.segments?.[0]?.departureTime;const d=new Dat
 const airlineName=j=>j.segments?.[0]?.carrier?.marketingName||j.segments?.[0]?.carrier?.operatingName||'Maskapai';
 const fareKey=(j)=>String(j?.journeyKey||j?.id||j?.segments?.map(s=>[s?.carrier?.marketingCode||s?.carrier?.operatingCode||'',s?.flight?.marketingNumber||'',s?.departureTime||'',s?.arrivalTime||'',s?.originCode||'',s?.destinationCode||''].join(':')).join('|')||j?.offers?.map(o=>o?.offerId||'').filter(Boolean).join('|')||JSON.stringify(j||{}));
 const paxTotal=()=>Math.max(1,Number(context?.adults||1)+Number(context?.children||0)+Number(context?.infants||0));
+const flightSegmentKey=segments=>(segments||[]).map(s=>[s?.carrier?.marketingCode||s?.carrier?.operatingCode||'',s?.flight?.marketingNumber||'',s?.departureTime||'',s?.arrivalTime||'',s?.originCode||'',s?.destinationCode||''].join(':')).join('|');
+const flightLegSegments=(journey,direction)=>{
+ const all=Array.isArray(journey?.segments)?journey.segments:[];
+ const marked=all.filter(s=>String(s?.direction||'').toUpperCase()===(direction==='go'?'OUTBOUND':'INBOUND'));
+ if(marked.length)return marked;
+ const from=direction==='go'?context?.origin:context?.destination,to=direction==='go'?context?.destination:context?.origin;
+ return all.filter(s=>String(s?.originCode||'').toUpperCase()===from&&String(s?.destinationCode||'').toUpperCase()===to);
+};
+const buildRoundTripLegResults=(journeys,direction)=>{
+ const grouped=new Map();roundTripSources={};
+ for(const journey of journeys||[]){
+  const segments=flightLegSegments(journey,direction);if(!segments.length)continue;
+  const key=flightSegmentKey(segments);let group=grouped.get(key);
+  if(!group){group={segments,offers:[],totalDuration:null,_roundTripKey:key};grouped.set(key,group);}
+  for(const offer of Array.isArray(journey.offers)?journey.offers:[]){
+   if(!offer?.offerId)continue;const id=String(offer.offerId);
+   if(!group.offers.some(x=>String(x.offerId)===id))group.offers.push(offer);
+   roundTripSources[id]={journey,offer,sessionId:flightSessionId};
+  }
+ }
+ return [...grouped.values()].filter(x=>x.offers.length);
+};
 window.searchFlights=async e=>{
  if(e)e.preventDefault();
  const origin=iata($('flightOrigin').value),destination=iata($('flightDestination').value),depart=$('flightDepartDate').value,ret=$('flightReturnDate').value,
@@ -66,7 +88,7 @@ window.searchFlights=async e=>{
  if(!/^[A-Z]{3}$/.test(origin)||!/^[A-Z]{3}$/.test(destination)||origin===destination)return showMessage('Masukkan kode bandara IATA 3 huruf yang berbeda, misalnya CGK dan DPS.',true);
  if(!depart||(trip==='roundtrip'&&(!ret||ret<depart)))return showMessage('Periksa tanggal keberangkatan dan kepulangan.',true);
  if(infants>adults)return showMessage('Jumlah bayi tidak boleh melebihi jumlah penumpang dewasa.',true);
- context={origin,destination,depart,ret,adults,children,infants,cabin,trip};selectedLegOffers={go:null,back:null};legResults={go:null,back:null};legSessionIds={go:'',back:''};roundTripStep='go';selectedFares={};verifiedOffers={};
+ context={origin,destination,depart,ret,adults,children,infants,cabin,trip};selectedLegOffers={go:null,back:null};legResults={go:null,back:null};legSessionIds={go:'',back:''};roundTripJourneys=[];roundTripSources={};roundTripOutboundKey='';roundTripStep='go';selectedFares={};verifiedOffers={};
  await loadFlightLeg('go');
 };
 async function loadFlightLeg(direction){
@@ -115,11 +137,11 @@ const selected=Object.entries(selectedFares).map(([k,id])=>{const j=results.find
 const summary=$('flightFareSummary');
 if(selected.length){const current=selected[0];selectedLegOffers[roundTripStep]={journey:current.journey,offer:current.offer,sessionId:flightSessionId,direction:roundTripStep};}
 const legs=[selectedLegOffers.go,selectedLegOffers.back].filter(Boolean);
-const total=legs.reduce((n,x)=>n+Number(verifiedOffers[x.offer.offerId]?.price||x.offer.price||0),0);
+const finalLeg=context?.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go;const finalOfferId=finalLeg?.offer?.offerId;const total=Number(verifiedOffers[finalOfferId]?.price||finalLeg?.offer?.price||0);
 if(legs.length){
  summary.classList.remove('hidden');
  const legRows=legs.map(x=>'<div class="mt-2 flex items-center justify-between gap-3 text-xs"><span class="text-slate-300">'+(x.direction==='back'?'Pulang':'Pergi')+' · '+esc(x.journey?.segments?.[0]?.originCode||'')+' → '+esc(x.journey?.segments?.slice(-1)[0]?.destinationCode||'')+'</span><span class="text-[10px] text-slate-500">Bagian dari tarif pulang-pergi</span></div>').join('');
- const allVerified=legs.every(x=>Boolean(verifiedOffers[x.offer.offerId]));
+ const allVerified=Boolean(finalOfferId&&verifiedOffers[finalOfferId]);
  const action=context?.trip==='roundtrip'&&roundTripStep==='go'?'<button type="button" id="flightContinueReturn" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Lanjut cari penerbangan pulang <i class="fas fa-arrow-right ml-1"></i></button>':context?.trip==='roundtrip'&&!selectedLegOffers.back?'<p class="mt-3 text-[10px] text-amber-200">Pilih penerbangan pulang untuk melanjutkan.</p>':allVerified?'<button type="button" id="flightBookingDetails" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Isi data penumpang & lanjut pembayaran</button>':'<button type="button" id="flightVerifySelected" class="mt-4 w-full rounded-xl border border-sky-300 bg-sky-300/10 px-4 py-3 text-xs font-extrabold text-sky-100">Verifikasi harga & bagasi '+(legs.length===2?'kedua penerbangan':'penerbangan ini')+'</button>';
  summary.innerHTML='<h4 class="text-sm font-extrabold text-white">Ringkasan penerbangan terpilih</h4>'+legRows+'<div class="mt-3 flex items-center justify-between border-t border-slate-700 pt-3"><span class="text-xs font-bold text-slate-300">'+(context?.trip==='roundtrip'&&!selectedLegOffers.back?'Total sementara':'Total '+(legs.length===2?'pergi-pulang':'tiket'))+'</span><strong class="text-xl font-black text-sky-200">'+(context?.trip==='roundtrip'&&!selectedLegOffers.back?'Menunggu tiket pulang':money(total,'IDR'))+'</strong></div><p class="mt-1 text-[10px] text-slate-400">'+paxTotal()+' penumpang · '+(legs.length===2?'tiket pergi dan pulang dipilih terpisah':'harga indikatif, verifikasi sebelum bayar')+'</p>'+action;
 }else summary.classList.add('hidden');
@@ -153,7 +175,7 @@ function showFlightPassengerForm(){
  const invalidNikIndex=types.findIndex((_,i)=>String(fd.get('p'+i+'_nation')||'').toUpperCase()==='ID'&&String(fd.get('p'+i+'_nik')||'').replace(/\D/g,'').length!==16);if(invalidNikIndex>=0){alert('NIK penumpang '+(invalidNikIndex+1)+' harus 16 digit.');return;}
  types.forEach((type,i)=>{const p={passengerType:type,firstName:fd.get('p'+i+'_first').trim(),lastName:fd.get('p'+i+'_last').trim(),birthday:fd.get('p'+i+'_birth'),gender:fd.get('p'+i+'_gender'),nationality:String(fd.get('p'+i+'_nation')).toUpperCase(),nik:String(fd.get('p'+i+'_nik')||'').replace(/\D/g,'')};if(needsDocument){p.documentType=fd.get('p'+i+'_doctype');p.documentNumber=fd.get('p'+i+'_doc').trim();p.documentIssueCountry=String(fd.get('p'+i+'_issue')).toUpperCase();p.documentExpiry=fd.get('p'+i+'_expiry');}passengers.push(p);});
  const contactParts=String(fd.get('contactName')||'').trim().split(/\s+/),passengerData={contact:{firstName:contactParts.shift()||'',lastName:contactParts.join(' ')||'-',email:fd.get('email').trim(),phoneCountryCode:String(fd.get('phoneCode')).replace(/\D/g,''),phoneNumber:String(fd.get('phone')).replace(/\D/g,'')},passengers};
- const queue=legs.map(x=>({offerId:x.offer.offerId,sessionId:x.sessionId,direction:x.direction}));sessionStorage.setItem('twidyFlightQueue',JSON.stringify(queue));sessionStorage.setItem('twidyFlightPassengers',JSON.stringify(passengerData));sessionStorage.removeItem('twidyFlightDone');
+ const payable=context.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go;const queue=payable?[{offerId:payable.offer.offerId,sessionId:payable.sessionId,direction:context.trip==='roundtrip'?'roundtrip':'go'}]:[];if(!queue.length)throw new Error('Pilihan tiket final belum tersedia.');sessionStorage.setItem('twidyFlightQueue',JSON.stringify(queue));sessionStorage.setItem('twidyFlightPassengers',JSON.stringify(passengerData));sessionStorage.removeItem('twidyFlightDone');
  const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Menyiapkan pembayaran...';try{await startNextFlightPayment(queue[0],passengerData);modal.remove();}catch(error){button.disabled=false;button.textContent='Lanjut ke pembayaran Nuitee';alert(error.message||'Gagal menyiapkan pembayaran.');}
  };
 }
@@ -162,7 +184,7 @@ async function startNextFlightPayment(item,passengerData){
  const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'Prebook tiket gagal.');
  let modal=document.getElementById('flightPaymentModal');if(modal)modal.remove();
  modal=document.createElement('div');modal.id='flightPaymentModal';modal.className='fixed inset-0 z-[180] flex items-center justify-center overflow-y-auto bg-black/85 p-3';
- modal.innerHTML='<div class="w-full max-w-xl rounded-2xl border border-slate-600 bg-[#101827] p-5"><p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Pembayaran aman · '+(item.direction==='back'?'Tiket pulang':'Tiket pergi')+'</p><h3 class="mt-1 text-lg font-extrabold text-white">Selesaikan pembayaran tiket</h3><div class="my-4 rounded-xl border border-slate-700 bg-[#0b1424] p-3"><div class="flex justify-between gap-3 text-xs"><span class="text-slate-400">Total final Nuitee</span><strong class="text-lg text-sky-200">'+money(data.amount,data.currency)+'</strong></div></div><div id="flightPaymentElement" class="min-h-[180px] rounded-xl bg-white p-3 text-slate-900"></div><p class="mt-3 text-center text-[10px] text-slate-400">Pembayaran melalui Payment SDK resmi Nuitee.</p></div>';
+ modal.innerHTML='<div class="w-full max-w-xl rounded-2xl border border-slate-600 bg-[#101827] p-5"><p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Pembayaran aman · '+(item.direction==='roundtrip'?'Tiket pergi-pulang':item.direction==='back'?'Tiket pulang':'Tiket pergi')+'</p><h3 class="mt-1 text-lg font-extrabold text-white">Selesaikan pembayaran tiket</h3><div class="my-4 rounded-xl border border-slate-700 bg-[#0b1424] p-3"><div class="flex justify-between gap-3 text-xs"><span class="text-slate-400">Total final Nuitee</span><strong class="text-lg text-sky-200">'+money(data.amount,data.currency)+'</strong></div></div><div id="flightPaymentElement" class="min-h-[180px] rounded-xl bg-white p-3 text-slate-900"></div><p class="mt-3 text-center text-[10px] text-slate-400">Pembayaran melalui Payment SDK resmi Nuitee.</p></div>';
  document.body.appendChild(modal);$('flightPaymentElement').innerHTML='<p class="py-10 text-center text-sm text-slate-500">Menyiapkan pembayaran aman...</p>';
  await loadFlightPaymentSdk();$('flightPaymentElement').innerHTML='';
  new window.LiteAPIPayment({publicKey:data.publicKey,secretKey:data.secretKey,returnUrl:location.origin+data.returnUrl,targetElement:'#flightPaymentElement',appearance:{theme:'flat'},options:{business:{name:'TwidyShop Flight'}}}).handlePayment();
@@ -190,7 +212,7 @@ $('flightFareSummary')?.addEventListener('click',async e=>{
   if(legsToVerify.length!==(context?.trip==='roundtrip'?2:1))return;
   button.disabled=true;button.textContent='Memverifikasi harga & bagasi...';
   try{
-   for(const leg of legsToVerify){
+   for(const leg of [...new Map(legsToVerify.map(x=>[String(x.offer.offerId),x])).values()]){
     if(verifiedOffers[leg.offer.offerId])continue;
     const response=await fetch('/api/flights/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:leg.offer.offerId,sessionId:leg.sessionId||''})});
     const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||'Verifikasi tiket gagal.');
