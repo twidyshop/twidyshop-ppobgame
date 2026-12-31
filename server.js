@@ -2585,29 +2585,57 @@ app.get('/api/flights/ticket-info/:token', async (req,res)=>{
  for(const booking of bookings){
   const bookingId=String(booking.bookingId||'').trim();
   if(!bookingId)continue;
+  const result={bookingId,success:false,bookingDetails:null,cancellationQuotes:null};
   try{
-   // GET quote is read-only: it previews cancellation and never cancels the booking.
-   const response=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(bookingId)+'/cancellations',nuiteeRequestConfig(cfg.apiKey,30000));
-   const payload=response.data?.data??response.data??{};
-   const quotes=Array.isArray(payload)?payload:[payload];
-   const tickets=quotes.flatMap(q=>Array.isArray(q?.tickets)?q.tickets:[]);
-   results.push({bookingId,success:true,quotes:quotes.map(q=>({
-    pnr:q.pnr||null,confidence:q.confidence||null,timestamp:q.timestamp||null,
-    tickets:(Array.isArray(q.tickets)?q.tickets:[]).map(t=>({
-     ticketNumber:t.ticketNumber||null,status:t.status||null,
-     isRefundable:t.isRefundable??null,isVoidable:t.isVoidable??null
-    }))
-   }))});
-   const saved=bookings.find(x=>String(x.bookingId)===bookingId);
-   if(saved)saved.ticketLookup={checkedAt:new Date().toISOString(),quotes:quotes.map(q=>({pnr:q.pnr||null,confidence:q.confidence||null,tickets:(Array.isArray(q.tickets)?q.tickets:[]).map(t=>({ticketNumber:t.ticketNumber||null,status:t.status||null,isRefundable:t.isRefundable??null,isVoidable:t.isVoidable??null}))}))};
+   // Read the authoritative booking record first. GET is read-only and includes ticketData when available.
+   const response=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(bookingId),nuiteeRequestConfig(cfg.apiKey,30000));
+   const root=response.data?.data??response.data??{};
+   const record=Array.isArray(root)?(root[0]?.booking||root[0]||{}):(root.booking||root);
+   const ticketData=record.ticketData&&typeof record.ticketData==='object'?record.ticketData:{};
+   const airlineLocators=Array.isArray(record.airlineLocators)?record.airlineLocators:[];
+   const airlineBookings=Array.isArray(record.order?.reference?.airlineBookings)?record.order.reference.airlineBookings:[];
+   const details={
+    status:record.status||null,
+    paymentStatus:record.paymentStatus||null,
+    bookingRef:record.bookingRef||null,
+    ticketData:{confirmationId:ticketData.confirmationId||null,ticketedAt:ticketData.ticketedAt||null},
+    airlineLocators:airlineLocators.map(x=>({airlineCode:x.airlineCode||null,airlinePnr:x.airlinePnr||null})),
+    airlineBookings:airlineBookings.map(x=>({airlineCode:x.airlineCode||null,airlineName:x.airlineName||null,airlinePnr:x.airlinePnr||null,pnr:x.pnr||null})),
+    ticketLimitTime:record.ticketLimitTime||null,
+    lastRefreshedAt:record.lastRefreshedAt||null
+   };
+   result.success=true;result.bookingDetails=details;
+   booking.bookingDetailsLookup={checkedAt:new Date().toISOString(),...details};
+   // Keep the cancellation quote as a separate read-only source for ticketNumber, when supplied.
+   try{
+    const quoteResponse=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(bookingId)+'/cancellations',nuiteeRequestConfig(cfg.apiKey,30000));
+    const quotePayload=quoteResponse.data?.data??quoteResponse.data??{};
+    const quotes=Array.isArray(quotePayload)?quotePayload:[quotePayload];
+    const normalized=quotes.map(q=>({
+     pnr:q.pnr||null,confidence:q.confidence||null,timestamp:q.timestamp||null,
+     tickets:(Array.isArray(q.tickets)?q.tickets:[]).map(t=>({
+      ticketNumber:t.ticketNumber||null,status:t.status||null,
+      isRefundable:t.isRefundable??null,isVoidable:t.isVoidable??null
+     }))
+    }));
+    result.cancellationQuotes=normalized;
+    booking.ticketLookup={checkedAt:new Date().toISOString(),quotes:normalized};
+   }catch(quoteError){
+    result.cancellationQuoteError={httpStatus:quoteError.response?.status||null,message:String(quoteError.response?.data?.error?.message||quoteError.response?.data?.message||quoteError.message||'Quote tidak tersedia').slice(0,250)};
+   }
+   const actualTicketNumbers=(result.cancellationQuotes||[]).flatMap(q=>q.tickets||[]).map(t=>t.ticketNumber).filter(Boolean);
+   result.verifiedTicketNumbers=actualTicketNumbers.filter(number=>String(number).trim()&&String(number).trim()!==String(details.airlineLocators[0]?.airlinePnr||'').trim());
   }catch(error){
    const detail=error.response?.data?.error?.message||error.response?.data?.message||error.message;
-   results.push({bookingId,success:false,httpStatus:error.response?.status||null,message:String(detail||'Nuitee ticket lookup gagal').slice(0,300)});
+   result.httpStatus=error.response?.status||null;
+   result.message=String(detail||'Nuitee booking detail lookup gagal').slice(0,300);
   }
+  results.push(result);
  }
  order.bookings=bookings;order.booking=bookings[0]||order.booking;orders[index]=order;saveFlightOrders(orders);
- const found=results.some(r=>r.success&&r.quotes.some(q=>q.tickets.some(t=>t.ticketNumber)));
- return res.json({success:true,found,results,message:found?'Nomor tiket ditemukan dari data provider.':'Quote berhasil diperiksa, tetapi provider belum mengirim nomor tiket pada respons ini.'});
+ const detailsFound=results.some(r=>r.success);
+ const ticketFound=results.some(r=>Array.isArray(r.verifiedTicketNumbers)&&r.verifiedTicketNumbers.length>0);
+ return res.json({success:detailsFound,found:ticketFound,results,message:ticketFound?'Nomor tiket ditemukan pada respons provider.':detailsFound?'Detail booking terbaru berhasil diambil. PNR dan ticketData ditampilkan terpisah; nomor e-ticket individual belum ditemukan secara eksplisit.':'Detail booking Nuitee belum berhasil diambil.'});
 });
 
 app.get('/api/flights/invoice/:token', async (req,res)=>{
