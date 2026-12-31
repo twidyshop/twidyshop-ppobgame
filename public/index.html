@@ -2538,7 +2538,7 @@
                     const dep = pick(x.departureTime,x.departureDateTime,x.departureAt,x.departure?.dateTime,x.departure?.datetime,x.departure?.at,x.departure?.time,x.departure,'');
                     const arr = pick(x.arrivalTime,x.arrivalDateTime,x.arrivalAt,x.arrival?.dateTime,x.arrival?.datetime,x.arrival?.at,x.arrival?.time,x.arrival,'');
                     const cabin = pick(x.cabinClass,x.cabin,x.cabinName,x.fare?.cabin,'');
-                    const baggage = pick(x.baggage,x.baggageAllowance,x.checkedBaggage,x.fare?.baggage,x.fare?.baggageAllowance,'');
+                    const baggage = pick(x.baggage,x.baggageAllowance,x.checkedBaggage,x.fare?.baggage,x.fare?.baggageAllowance,o.baggage,o.journey?.baggage,'');
                     const baggageText = typeof baggage === 'object' ? pick(baggage.description,baggage.text,baggage.quantity ? (baggage.quantity+' '+(baggage.unit||'bagasi')) : '',JSON.stringify(baggage)) : baggage;
                     return '<article class="segment"><div class="seghead"><span class="airline">'+esc(airline)+'</span><span class="flightno">'+esc(flight||'Nomor penerbangan belum tersedia')+'</span></div><div class="route"><div class="airport"><strong>'+esc(from)+'</strong><small>'+esc(fromName)+'</small></div><div class="plane">✈</div><div class="airport"><strong>'+esc(to)+'</strong><small>'+esc(toName)+'</small></div></div><div class="times"><div><small>BERANGKAT</small><b>'+esc(fmt(dep))+'</b></div><div><small>TIBA</small><b>'+esc(fmt(arr))+'</b></div></div><div class="muted" style="font-size:11px;margin-top:10px">'+[cabin?'Kabin: '+esc(cabin):'',baggageText?'Bagasi: '+esc(baggageText):''].filter(Boolean).join(' · ')+'</div></article>';
                 }).join('');
