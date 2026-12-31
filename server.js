@@ -2309,12 +2309,31 @@ app.post('/api/flights/search',async(req,res)=>{
  const legs=raw.slice(0,2).map((x,i)=>({origin:String(x?.origin||'').trim().toUpperCase(),destination:String(x?.destination||'').trim().toUpperCase(),date:String(x?.date||'').trim(),...(raw.length===2?{direction:i===0?'OUTBOUND':'INBOUND'}:{})}));
  if(raw.length<1||raw.length>2||legs.some(x=>!/^[A-Z]{3}$/.test(x.origin)||!/^[A-Z]{3}$/.test(x.destination)||x.origin===x.destination||!dateOk(x.date)||x.date<new Date().toISOString().slice(0,10))||(legs.length===2&&(legs[0].origin!==legs[1].destination||legs[0].destination!==legs[1].origin||legs[1].date<legs[0].date))||!Number.isInteger(adults)||adults<1||adults>9||!Number.isInteger(children)||children<0||children>4||!Number.isInteger(infants)||infants<0||infants>4||infants>adults||!cabinClass||!/^[A-Z]{3}$/.test(currency))return res.status(400).json({success:false,message:'Rute, tanggal, kelas kabin, atau jumlah penumpang tidak valid.'});
  try{
-  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/rates',{legs,adults,children,infants,cabinClass,currency,country:'ID'},nuiteeRequestConfig(cfg.apiKey,60000));
+  const searchBody={legs,adults,children,infants,cabinClass,currency,country:'ID'};
+  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/rates',searchBody,nuiteeRequestConfig(cfg.apiKey,60000));
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Pencarian penerbangan tidak tersedia.');
+  // Request a one-adult reference price separately; never divide a group fare by pax count.
+  let adultResponse=response;
+  if(adults!==1||children!==0||infants!==0){
+   try{
+    adultResponse=await axios.post(NUITEE_SEARCH_BASE+'/flights/rates',{...searchBody,adults:1,children:0,infants:0},nuiteeRequestConfig(cfg.apiKey,60000));
+    if(adultResponse.data?.error)adultResponse=response;
+   }catch(adultPriceError){
+    console.warn('[Nuitee Flights Adult Price]',adultPriceError.response?.status||'',adultPriceError.response?.data?.error?.message||adultPriceError.message);
+    adultResponse=response;
+   }
+  }
+  const journeyKey=j=>(Array.isArray(j?.segments)?j.segments:[]).map(s=>[s?.carrier?.marketingCode||s?.carrier?.operatingCode||'',s?.flight?.marketingNumber||'',s?.departureTime||'',s?.arrivalTime||'',s?.originCode||'',s?.destinationCode||''].join(':')).join('|');
+  const adultPrices=new Map();
+  for(const group of(Array.isArray(adultResponse.data?.data)?adultResponse.data.data:[]))for(const journey of(Array.isArray(group?.journeys)?group.journeys:[])){
+   const key=journeyKey(journey),price=Math.min(...(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>Number(o?.pricing?.display?.total||0)).filter(n=>Number.isFinite(n)&&n>0));
+   if(key&&Number.isFinite(price)&&price>0)adultPrices.set(key,Math.min(adultPrices.get(key)||Infinity,price));
+  }
   const groups=Array.isArray(response.data?.data)?response.data.data:[],data=[];
   for(const group of groups)for(const journey of(Array.isArray(group?.journeys)?group.journeys:[])){
    const segments=Array.isArray(journey?.segments)?journey.segments:[];
-   const offers=(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>({offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage??null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,segmentFares:o?.segmentFares||[],terms:o?.terms||null,expiration:o?.expiration||null})).filter(o=>o.offerId&&Number.isFinite(o.price)&&o.price>0);
+   const adultPrice=adultPrices.get(journeyKey(journey))||(adults===1&&children===0&&infants===0?null:null);
+   const offers=(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>({offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),adultPrice:adultPrice||null,currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage??null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,segmentFares:o?.segmentFares||[],terms:o?.terms||null,expiration:o?.expiration||null})).filter(o=>o.offerId&&Number.isFinite(o.price)&&o.price>0);
    if(segments.length&&offers.length)data.push({segments,offers,totalDuration:journey.totalDuration||null});
   }
   data.sort((a,b)=>Math.min(...a.offers.map(x=>x.price))-Math.min(...b.offers.map(x=>x.price)));
