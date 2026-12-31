@@ -2371,6 +2371,105 @@ app.post('/api/flights/verify',async(req,res)=>{
  }
 });
 
+
+const flightOrdersFile = path.join(__dirname, 'flight_orders.json');
+const readFlightOrders = () => {
+ try { if (!fs.existsSync(flightOrdersFile)) return []; const data = JSON.parse(fs.readFileSync(flightOrdersFile, 'utf8')); return Array.isArray(data) ? data : []; }
+ catch (_) { return []; }
+};
+const saveFlightOrders = data => fs.writeFileSync(flightOrdersFile, JSON.stringify(data.slice(-3000), null, 2));
+const flightBookingInFlight = new Set();
+const flightPublicOrder = order => ({
+ orderId: order.orderId, status: order.status, paymentStatus: order.paymentStatus,
+ amount: order.amount, currency: order.currency, createdAt: order.createdAt,
+ contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email } : null,
+ journey: order.booking?.journey || order.journey || null,
+ bookingId: order.booking?.bookingId || null, bookingRef: order.booking?.bookingRef || null,
+ airlineLocators: Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators : [],
+ message: order.publicMessage || null
+});
+app.post('/api/flights/prebook', async (req,res) => {
+ const cfg=getNuiteeFlightsConfig();
+ if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
+ const offerId=String(req.body?.offerId||'').trim(),sessionId=String(req.body?.sessionId||'').trim();
+ const contact=req.body?.contact||{},passengers=Array.isArray(req.body?.passengers)?req.body.passengers:[];
+ const firstName=String(contact.firstName||'').trim().slice(0,80),lastName=String(contact.lastName||'').trim().slice(0,80);
+ const email=String(contact.email||'').trim().toLowerCase().slice(0,160);
+ const phoneCountryCode=String(contact.phoneCountryCode||'').replace(/\D/g,'').slice(0,4);
+ const phoneNumber=String(contact.phoneNumber||'').replace(/\D/g,'').slice(0,20);
+ const cleanPassengers=passengers.slice(0,17).map(p=>({
+  passengerType:Number(p.passengerType),firstName:String(p.firstName||'').trim().slice(0,80),lastName:String(p.lastName||'').trim().slice(0,80),
+  birthday:String(p.birthday||''),gender:String(p.gender||'').toUpperCase(),nationality:String(p.nationality||'').toUpperCase(),
+  documentType:String(p.documentType||'passport').toLowerCase(),documentNumber:String(p.documentNumber||'').trim().slice(0,40),
+  documentIssueCountry:String(p.documentIssueCountry||p.nationality||'').toUpperCase(),documentExpiry:String(p.documentExpiry||'')
+ }));
+ const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'));
+ if(!offerId||offerId.length>5000||sessionId.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!firstName||!lastName||phoneCountryCode.length<1||phoneNumber.length<6||!cleanPassengers.length||cleanPassengers.some(p=>![0,1,2].includes(p.passengerType)||!p.firstName||!p.lastName||!validDate(p.birthday)||!['M','F'].includes(p.gender)||!/^[A-Z]{2}$/.test(p.nationality)||!p.documentNumber||!validDate(p.documentExpiry)||!/^[A-Z]{2}$/.test(p.documentIssueCountry))){
+  return res.status(400).json({success:false,message:'Periksa data kontak dan seluruh data penumpang. Tanggal lahir, jenis kelamin, kewarganegaraan, serta dokumen perjalanan wajib lengkap.'});
+ }
+ try{
+  const body={offerId,usePaymentSdk:true,contact:{firstName,lastName,email,phoneCountryCode,phoneNumber},passengers:cleanPassengers,...(sessionId?{sessionId}:{})};
+  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/prebooks',body,nuiteeRequestConfig(cfg.apiKey,90000));
+  if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Prebook penerbangan gagal.');
+  const data=Array.isArray(response.data?.data)?response.data.data[0]:response.data?.data||{};
+  if(!data.prebookId||!data.transactionId||!data.secretKey)throw new Error('Nuitee tidak mengembalikan sesi pembayaran lengkap.');
+  const amount=Number(data.price??data.booking?.journey?.pricing?.display?.total);
+  const currency=String(data.currency||data.booking?.journey?.pricing?.display?.currency||'IDR').toUpperCase();
+  if(!Number.isFinite(amount)||amount<=0)throw new Error('Harga final dari Nuitee tidak valid.');
+  const token=crypto.randomBytes(24).toString('hex'),orders=readFlightOrders();
+  const order={
+   token,orderId:'FL-'+crypto.randomBytes(5).toString('hex').toUpperCase(),status:'PAYMENT_PENDING',paymentStatus:'PENDING',
+   environment:cfg.environment,prebookId:data.prebookId,transactionId:data.transactionId,
+   amount,currency,contact:{firstName,lastName,email,phoneCountryCode,phoneNumber},
+   passengers:cleanPassengers,journey:data.booking?.journey||null,createdAt:new Date().toISOString()
+  };
+  orders.push(order);saveFlightOrders(orders);
+  return res.json({success:true,orderToken:token,amount,currency,publicKey:cfg.environment==='production'?'live':'sandbox',secretKey:data.secretKey,
+   returnUrl:'/?flight_payment=success&ref='+token+'&tid='+encodeURIComponent(data.transactionId)+'&pid='+encodeURIComponent(data.prebookId)});
+ }catch(error){
+  const detail=error.response?.data?.error?.message||error.response?.data?.message||error.response?.data?.error?.description;
+  console.error('[Nuitee Flights Prebook]',error.response?.status||'',detail||error.message);
+  return res.status(502).json({success:false,message:detail||'Harga atau ketersediaan tiket berubah. Silakan cari ulang.'});
+ }
+});
+app.post('/api/flights/complete',async(req,res)=>{
+ const cfg=getNuiteeFlightsConfig();if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
+ const token=String(req.body?.orderToken||'').toLowerCase(),transactionId=String(req.body?.transactionId||''),prebookId=String(req.body?.prebookId||'');
+ if(!/^[a-f0-9]{48}$/.test(token)||!transactionId||!prebookId)return res.status(400).json({success:false,message:'Referensi pembayaran tidak valid.'});
+ const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan pesawat tidak ditemukan.'});
+ const order=orders[index];
+ if(order.environment!==cfg.environment)return res.status(409).json({success:false,message:'Environment pembayaran berbeda dari sesi pesanan.'});
+ if(transactionId!==String(order.transactionId)||prebookId!==String(order.prebookId))return res.status(403).json({success:false,message:'Sesi pembayaran tidak cocok. Booking tidak diproses.'});
+ if(order.status==='CONFIRMED'&&order.booking?.bookingId)return res.json({success:true,order:flightPublicOrder(order)});
+ if(flightBookingInFlight.has(token)||order.status==='BOOKING_REQUESTED')return res.status(202).json({success:false,message:'Booking sedang diverifikasi. Jangan kirim pembayaran ulang.',order:flightPublicOrder(order)});
+ if(order.status!=='PAYMENT_PENDING')return res.status(409).json({success:false,message:'Status pesanan tidak mengizinkan booking ulang.',order:flightPublicOrder(order)});
+ flightBookingInFlight.add(token);order.status='BOOKING_REQUESTED';saveFlightOrders(orders);
+ try{
+  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/bookings',{
+   prebookId:order.prebookId,payment:{method:'TRANSACTION_ID',transactionId:order.transactionId},clientReference:order.orderId
+  },nuiteeRequestConfig(cfg.apiKey,90000));
+  if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Konfirmasi booking gagal.');
+  const payload=response.data?.data,booking=Array.isArray(payload)?payload[0]:payload||response.data||{};
+  order.booking=booking;order.paymentStatus='PAID';order.paymentConfirmedAt=new Date().toISOString();
+  const status=String(booking.status||booking.bookingStatus||'').toUpperCase();
+  if(status==='CONFIRMED'&&booking.bookingId){order.status='CONFIRMED';order.publicMessage='Tiket berhasil dikonfirmasi oleh Nuitee.';}
+  else {order.status=status==='PENDING'||status==='PENDING_CONFIRMATION'?'PENDING_CONFIRMATION':'BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran diterima. Status tiket masih menunggu konfirmasi Nuitee.';}
+  order.completedAt=new Date().toISOString();orders[index]=order;saveFlightOrders(orders);
+  return res.status(order.status==='CONFIRMED'?200:202).json({success:order.status==='CONFIRMED',order:flightPublicOrder(order)});
+ }catch(error){
+  const detail=error.response?.data?.error?.message||error.response?.data?.message||error.response?.data?.error?.description;
+  order.paymentStatus='PAID';order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran telah diproses, tetapi konfirmasi tiket belum diterima. Simpan Order ID dan hubungi bantuan TwidyShop.';
+  order.bookingError=String(detail||error.message).slice(0,500);orders[index]=order;saveFlightOrders(orders);
+  console.error('[Nuitee Flights Book]',error.response?.status||'',detail||error.message);
+  return res.status(202).json({success:false,message:order.publicMessage,order:flightPublicOrder(order)});
+ }finally{flightBookingInFlight.delete(token);}
+});
+app.get('/api/flights/order/:token', (req,res)=>{
+ const token=String(req.params.token||'').toLowerCase();if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
+ const order=readFlightOrders().find(x=>x.token===token);if(!order)return res.status(404).json({success:false,message:'Pesanan tidak ditemukan.'});
+ return res.json({success:true,order:flightPublicOrder(order)});
+});
+
 // ROUTING SPA
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'), {
