@@ -2542,8 +2542,8 @@ function createFlightTicketPdf(order){
 }
 async function sendFlightConfirmationEmail(order,orders,index){
  const key=process.env.RESEND_API_KEY,email=String(order?.contact?.email||'').trim().toLowerCase(),token=String(order?.token||'');
- if(!key||!email||!token||order.flightEmailSentAt||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||String(order.status||'').toUpperCase()!=='CONFIRMED')return false;
- const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);if(!bookings.length)return false;
+ if(!key||!email||!token||(order.flightEmailSentAt&&order.flightEmailType==='twidyshop-pdf-v2')||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
+ const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);if(!bookings.length||!bookings.every(b=>String(b.status||b.bookingStatus||'').toUpperCase()==='CONFIRMED'))return false;order.status='CONFIRMED';
  const pnrs=[...new Set(bookings.flatMap(b=>(b.airlineLocators||[]).map(x=>x.airlinePnr||x.pnr).filter(Boolean)))];
  const ids=[...new Set(bookings.flatMap(b=>{const d=b.ticketData||{};return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber].filter(Boolean);}).map(String).filter(n=>!pnrs.some(p=>String(p).toUpperCase()===n.toUpperCase())))];
  const esc=v=>String(v??'-').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -2561,7 +2561,7 @@ app.post('/api/flights/complete',async(req,res)=>{
  const order=orders[index];
  if(order.environment!==cfg.environment)return res.status(409).json({success:false,message:'Environment pembayaran berbeda dari sesi pesanan.'});
  if(transactionId!==String(order.transactionId)||prebookId!==String(order.prebookId))return res.status(403).json({success:false,message:'Sesi pembayaran tidak cocok. Booking tidak diproses.'});
- if(order.status==='CONFIRMED'&&order.booking?.bookingId){if(!order.flightEmailSentAt)await sendFlightConfirmationEmail(order,orders,index);return res.json({success:true,order:flightPublicOrder(order)});}
+ if(order.status==='CONFIRMED'&&order.booking?.bookingId){if(!order.flightEmailSentAt||order.flightEmailType!=='twidyshop-pdf-v2')await sendFlightConfirmationEmail(order,orders,index);return res.json({success:true,order:flightPublicOrder(order)});}
  if(flightBookingInFlight.has(token)||order.status==='BOOKING_REQUESTED')return res.status(202).json({success:false,message:'Booking sedang diverifikasi. Jangan kirim pembayaran ulang.',order:flightPublicOrder(order)});
  if(order.status!=='PAYMENT_PENDING')return res.status(409).json({success:false,message:'Status pesanan tidak mengizinkan booking ulang.',order:flightPublicOrder(order)});
  flightBookingInFlight.add(token);order.status='BOOKING_REQUESTED';saveFlightOrders(orders);
@@ -2611,7 +2611,7 @@ app.get('/api/flights/order/:token', async (req,res)=>{
   else if(statuses.some(status=>status==='CANCELLED'||status==='CANCELLED_WITH_CHARGES')){order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Status salah satu tiket berubah menjadi pembatalan. Periksa detail setiap tiket.';}
   orders[index]=order;saveFlightOrders(orders);
  }
- if(String(order.status||'').toUpperCase()==='CONFIRMED'&&!order.flightEmailSentAt)await sendFlightConfirmationEmail(order,orders,index);
+ if((String(order.status||'').toUpperCase()==='CONFIRMED'||trackedBookings.length&&trackedBookings.every(b=>String(b.status||b.bookingStatus||'').toUpperCase()==='CONFIRMED'))&&(!order.flightEmailSentAt||order.flightEmailType!=='twidyshop-pdf-v2'))await sendFlightConfirmationEmail(order,orders,index);
  return res.json({success:true,order:flightPublicOrder(order)});
 });
 
