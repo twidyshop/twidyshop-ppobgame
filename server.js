@@ -2526,23 +2526,85 @@ app.post('/api/flights/prebook', async (req,res) => {
 function flightPdfEscape(v){return String(v??'-').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^\x20-\x7E]/g,' ').replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');}
 function createFlightTicketPdf(order){
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
- const pax=Array.isArray(order.passengers)&&order.passengers.length?order.passengers:(order.booking?.passengers||[]);
+ const pax=Array.isArray(order.passengers)&&order.passengers.length?order.passengers:(bookings[0]?.passengers||[]);
  const segments=bookings.flatMap(b=>Array.isArray(b.journey?.segments)?b.journey.segments:[]);
+ const unique=[];const seen=new Set();for(const s of segments){const k=[s.originCode||s.origin?.code,s.destinationCode||s.destination?.code,s.departureTime||s.departureDateTime,s.flight?.marketingNumber||s.flight?.number||s.flightNumber].join('|');if(!seen.has(k)){seen.add(k);unique.push(s);}}
  const pnrs=[...new Set(bookings.flatMap(b=>(b.airlineLocators||[]).map(x=>x.airlinePnr||x.pnr).filter(Boolean)))];
- const issued=[...new Set(bookings.flatMap(b=>{const d=b.ticketData||{};return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber,d.confirmationId,d.confirmation_id].filter(Boolean);} ))];
- const lines=['TWIDYSHOP - DOKUMEN PERJALANAN','KONFIRMASI PEMESANAN PENERBANGAN','','ORDER ID: '+(order.orderId||'-'),'BOOKING REFERENCE: '+(bookings.map(b=>b.bookingRef).filter(Boolean).join(', ')||'-'),'PNR MASKAPAI: '+(pnrs.join(', ')||'-'),'ID PENERBITAN: '+(issued.join(', ')||'Belum tersedia'),'STATUS: TIKET TERKONFIRMASI','','DATA PENUMPANG'];
- pax.forEach((p,i)=>lines.push((i+1)+'. '+[p.firstName,p.lastName].filter(Boolean).join(' ')+' | '+(p.birthday||'')));
- lines.push('','RINCIAN PENERBANGAN');
- segments.forEach((s,i)=>{const from=s.originCode||s.origin?.code||s.originIata||'-',to=s.destinationCode||s.destination?.code||s.destinationIata||'-',air=s.carrier?.marketingName||s.carrier?.name||s.airlineName||'Maskapai',flight=s.flight?.marketingNumber||s.flight?.number||s.flightNumber||'',dep=s.departureTime||s.departureDateTime||s.departure?.dateTime||'-',arr=s.arrivalTime||s.arrivalDateTime||s.arrival?.dateTime||'-';lines.push((i+1)+'. '+air+' '+flight,'   RUTE: '+from+' -> '+to,'   BERANGKAT: '+dep,'   TIBA: '+arr);});
- lines.push('','CATATAN','Dokumen ini dibuat TwidyShop berdasarkan data booking Nuitee.','Ini bukan file e-ticket resmi yang diterbitkan maskapai.','PNR merupakan kode booking, bukan nomor e-ticket.','Gunakan PNR dan identitas penumpang saat check-in.');
- const H=842,ops=[];const rect=(x,y,w,h,col)=>ops.push(col+' rg '+x+' '+(H-y-h)+' '+w+' '+h+' re f');const txt=(x,y,size,t,bold=false,col='0.12 0.17 0.25')=>ops.push(col+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+(H-y-size)+' Tm ('+flightPdfEscape(t)+') Tj ET');
- rect(0,0,595,H,'0.97 0.98 1');rect(0,0,595,105,'0.04 0.09 0.18');rect(0,100,595,5,'0.15 0.48 0.91');txt(38,27,22,'TWIDYSHOP',true,'1 1 1');txt(39,61,9,'FLIGHT DOCUMENT',false,'0.72 0.82 0.96');
- let y=132;for(const line of lines){if(y>795)break;if(['DATA PENUMPANG','RINCIAN PENERBANGAN','CATATAN'].includes(line)){y+=5;txt(38,y,10,line,true,'0.12 0.34 0.62');y+=20;}else{txt(40,y,line.startsWith('   ')?8:9,line,/^(ORDER ID|BOOKING REFERENCE|PNR MASKAPAI|ID PENERBITAN|STATUS):/.test(line),line.startsWith('   ')?'0.35 0.40 0.49':'0.12 0.17 0.25');y+=line===''?7:14;}}
- const stream=ops.join('\n'),objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>','<< /Length '+Buffer.byteLength(stream,'ascii')+' >>\nstream\n'+stream+'\nendstream'];let pdf='%PDF-1.4\n',offs=[0];for(let i=0;i<objs.length;i++){offs.push(Buffer.byteLength(pdf,'ascii'));pdf+=(i+1)+' 0 obj\n'+objs[i]+'\nendobj\n';}const x=Buffer.byteLength(pdf,'ascii');pdf+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n';for(let i=1;i<offs.length;i++)pdf+=String(offs[i]).padStart(10,'0')+' 00000 n \n';pdf+='trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF';return Buffer.from(pdf,'ascii');
+ const tickets=[...new Set(bookings.flatMap(b=>{const d=b.ticketData||{};return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber].filter(Boolean);}).map(String).filter(n=>!pnrs.some(p=>String(p).toUpperCase()===n.toUpperCase())))];
+ const esc=flightPdfEscape, pages=[];
+ const money=v=>Number.isFinite(Number(v))?'Rp '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(Number(v)):'-';
+ const date=v=>{if(!v)return '-';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});};
+ const get=(...v)=>v.find(x=>x!==undefined&&x!==null&&x!=='')??'-';
+ const baggageText=v=>{if(typeof v==='string')return v;if(!v||typeof v!=='object')return v?' '+v:'';if(Array.isArray(v))return v.map(baggageText).filter(Boolean).join(', ');const inc=Array.isArray(v.included)?v.included:[];if(inc.length)return inc.map(x=>[x.bagType,x.weightKg??x.weight?(String(x.weightKg??x.weight)+' kg'):''].filter(Boolean).join(' ')).join(', ');return get(v.description,v.text,v.label,v.weightKg?(v.weightKg+' kg'):'');};
+ const page=(draw)=>{const a=[];const rect=(x,y,w,h,c)=>a.push(c+' rg '+x+' '+(842-y-h)+' '+w+' '+h+' re f');const line=(x,y,w,c='0.78 0.84 0.92')=>a.push(c+' RG 0.7 w '+x+' '+(842-y)+' m '+(x+w)+' '+(842-y)+' l S');const txt=(x,y,size,t,b=false,c='0.08 0.15 0.29')=>a.push(c+' rg BT /'+(b?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+(842-y-size)+' Tm ('+esc(t)+') Tj ET');const box=(x,y,w,h,fill='0.96 0.98 1')=>{rect(x,y,w,h,fill);a.push('0.78 0.85 0.94 RG 0.7 w '+x+' '+(842-y-h)+' '+w+' '+h+' re S');};draw({a,rect,line,txt,box});pages.push(a.join('\n'));};
+ const airlineName=s=>get(s.carrier?.marketingName,s.carrier?.name,s.airlineName,s.airline?.name,'Maskapai');
+ const flightNo=s=>get(s.flight?.marketingNumber,s.flight?.number,s.flightNumber,s.flightNo,'');
+ const code=(v)=>typeof v==='string'?v:get(v?.code,v?.iataCode,v?.iata,v?.name);
+ const airportName=v=>typeof v==='object'&&v?get(v.name,v.airportName,v.city,''):'';
+ const dep=s=>get(s.departureTime,s.departureDateTime,s.departure?.dateTime,s.departure?.datetime,s.departure?.at);
+ const arr=s=>get(s.arrivalTime,s.arrivalDateTime,s.arrival?.dateTime,s.arrival?.datetime,s.arrival?.at);
+ const orderId=String(order.orderId||'-'), bookingRef=bookings.map(b=>b.bookingRef).filter(Boolean).join(', ')||'-';
+ const passengerName=p=>[p.firstName,p.lastName].filter(Boolean).join(' ')||[p.givenName,p.surname].filter(Boolean).join(' ')||p.name||'Penumpang';
+ const currency=String(order.currency||'IDR').toUpperCase();
+ page(({rect,line,txt,box})=>{
+  rect(0,0,595,842,'1 1 1');rect(0,0,595,88,'0.02 0.18 0.39');rect(0,82,595,6,'0.05 0.58 0.91');
+  txt(34,24,23,'TWIDYSHOP',true,'1 1 1');txt(35,55,9,'YOUR TRAVEL COMPANION',false,'0.78 0.88 1');txt(455,28,20,'E-TICKET',true,'1 1 1');
+  txt(34,108,9,'ORDER ID',false,'0.36 0.43 0.54');txt(34,124,13,orderId,true);txt(225,108,9,'BOOKING REFERENCE',false,'0.36 0.43 0.54');txt(225,124,12,bookingRef,true);txt(445,108,9,'PNR MASKAPAI',false,'0.36 0.43 0.54');txt(445,124,12,pnrs.join(', ')||'-',true);
+  line(34,151,527);
+  let y=169;
+  unique.forEach((s,i)=>{
+   const from=get(s.originCode,s.origin?.code,s.originIata,code(s.origin)),to=get(s.destinationCode,s.destination?.code,s.destinationIata,code(s.destination));
+   const fromName=get(s.originName,airportName(s.origin),''),toName=get(s.destinationName,airportName(s.destination),'');
+   box(34,y,527,142,'0.985 0.99 1');rect(34,y,5,142,'0.05 0.52 0.88');
+   txt(52,y+14,10,i===0?'PENERBANGAN':'SEGMEN / PENERBANGAN '+(i+1),true,'0.05 0.40 0.72');
+   txt(52,y+37,18,String(from),true);txt(242,y+42,13,'---->');txt(330,y+37,18,String(to),true);
+   txt(52,y+65,9,String(fromName).slice(0,42));txt(330,y+65,9,String(toName).slice(0,42));
+   txt(52,y+91,9,'BERANGKAT  '+date(dep(s)));txt(330,y+91,9,'TIBA  '+date(arr(s)));
+   txt(52,y+116,9,String(airlineName(s))+'  '+String(flightNo(s)),true);
+   y+=154;
+  });
+  if(!unique.length){box(34,y,527,80);txt(50,y+20,11,'Rincian segmen belum tersedia dari data booking Nuitee.',true);y+=94;}
+  box(34,Math.min(y,620),527,96,'0.94 0.97 1');txt(50,Math.min(y,620)+13,12,'DATA PENUMPANG',true,'0.05 0.27 0.58');
+  pax.slice(0,4).forEach((p,i)=>txt(50,Math.min(y,620)+37+i*15,10,(i+1)+'. '+passengerName(p)+'  ('+(Number(p.passengerType)===2?'Anak':Number(p.passengerType)===3?'Bayi':'Dewasa')+')'));
+  const fy=Math.min(y,620)+105;txt(34,fy,11,'FASILITAS PENERBANGAN',true,'0.05 0.27 0.58');
+  let facility=unique.map(s=>baggageText(get(s.baggage,s.baggageAllowance,s.checkedBaggage,s.fare?.baggage,s.fare?.baggageAllowance,order.baggage))).filter(x=>x&&x!=='-');
+  const services=bookings.flatMap(b=>Array.isArray(b.bookedServices)?b.bookedServices:[]).map(x=>get(x.name,x.description,x.serviceName,x.type)).filter(x=>x&&x!=='-');
+  const facilities=[...new Set([...facility,...services])];
+  txt(34,fy+19,9,facilities.length?facilities.join(' | ').slice(0,105):'Fasilitas bagasi / layanan mengikuti ketentuan fare maskapai; data rinci tidak tersedia.');
+  const ticketLabel=tickets.length?tickets.join(', '):'Nomor tiket resmi belum tersedia pada data provider';
+  box(34,fy+42,527,50,'0.97 0.98 1');txt(48,fy+52,9,'NOMOR TIKET',false,'0.36 0.43 0.54');txt(160,fy+52,11,ticketLabel.slice(0,66),true);
+  rect(0,795,595,47,'0.02 0.18 0.39');txt(34,811,10,'Terima kasih telah memilih TwidyShop. Selamat menikmati perjalanan!',true,'1 1 1');
+ });
+ page(({rect,line,txt,box})=>{
+  rect(0,0,595,842,'1 1 1');rect(0,0,595,88,'0.02 0.18 0.39');rect(0,82,595,6,'0.05 0.58 0.91');
+  txt(34,24,23,'TWIDYSHOP',true,'1 1 1');txt(35,55,9,'BUKTI PEMBELIAN',false,'0.78 0.88 1');txt(422,28,18,'RECEIPT',true,'1 1 1');
+  txt(34,111,21,'Bukti Pembelian (Receipt)',true);txt(34,140,10,'Nomor: '+orderId+'   |   Tanggal: '+date(order.confirmedAt||order.updatedAt||order.createdAt));
+  line(34,166,527,'0.05 0.52 0.88');
+  txt(34,185,12,'DETAIL PEMBAYARAN',true,'0.05 0.27 0.58');
+  const contact=[order.contact?.firstName,order.contact?.lastName].filter(Boolean).join(' ')||'-';
+  txt(34,211,10,'Nama pemesan: '+contact);txt(34,230,10,'Email: '+get(order.contact?.email,'-'));txt(34,249,10,'No. kontak: '+[order.contact?.phoneCountryCode,order.contact?.phoneNumber].filter(Boolean).join(' ')||'-');
+  txt(330,185,12,'DETAIL TRANSAKSI',true,'0.05 0.27 0.58');txt(330,211,10,'No. pesanan: '+orderId);txt(330,230,10,'Metode pembayaran: Nuitee Payment SDK');txt(330,249,10,'Status: LUNAS / TERKONFIRMASI',true,'0.05 0.55 0.32');
+  line(34,276,527);txt(34,296,12,'DETAIL PEMESANAN',true,'0.05 0.27 0.58');
+  txt(34,321,10,'Booking reference: '+bookingRef);txt(34,341,10,'PNR maskapai: '+(pnrs.join(', ')||'-'));
+  line(34,367,527);txt(34,386,12,'DETAIL PENERBANGAN',true,'0.05 0.27 0.58');
+  const rows=unique.slice(0,5);let yy=412;rect(34,yy,527,25,'0.88 0.93 0.99');txt(43,yy+7,9,'No.');txt(76,yy+7,9,'Jenis Barang');txt(190,yy+7,9,'Deskripsi');txt(490,yy+7,9,'Total');
+  yy+=25;rows.forEach((s,i)=>{const desc=String(airlineName(s)+' '+flightNo(s)+' '+code(s.origin)+' - '+code(s.destination)+' '+date(dep(s))).slice(0,58);line(34,yy,527);txt(43,yy+7,9,String(i+1));txt(76,yy+7,9,'Tiket pesawat');txt(190,yy+7,8,desc);txt(490,yy+7,9,i===0?money(order.amount):'-');yy+=31;});
+  if(!rows.length){line(34,yy,527);txt(43,yy+7,9,'1');txt(76,yy+7,9,'Tiket pesawat');txt(190,yy+7,9,'Pemesanan penerbangan');txt(490,yy+7,9,money(order.amount));yy+=31;}
+  line(34,yy,527);yy+=18;txt(330,yy,10,'TOTAL PEMBAYARAN',true);txt(478,yy,11,money(order.amount),true,'0.05 0.27 0.58');
+  box(34,yy+38,527,72,'0.94 0.97 1');txt(49,yy+51,11,'BUTUH BANTUAN?',true,'0.05 0.27 0.58');txt(49,yy+72,9,'Hubungi customer service TwidyShop melalui kanal bantuan di website.');
+  txt(34,yy+132,10,'Dokumen ini merupakan bukti transaksi yang diterbitkan TwidyShop.',false,'0.36 0.43 0.54');
+  rect(0,795,595,47,'0.02 0.18 0.39');txt(34,811,10,'Pesan mudah, perjalanan lebih menyenangkan  |  www.twidyshop.my.id',true,'1 1 1');
+ });
+ const objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>'];
+ const pageObj=(contentId)=>'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents '+contentId+' 0 R >>';
+ objs.push(pageObj(6),'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+ for(let i=0;i<2;i++){objs.push('<< /Length '+Buffer.byteLength(pages[i],'ascii')+' >>\nstream\n'+pages[i]+'\nendstream');if(i===0)objs.push(pageObj(8));}
+ let pdf='%PDF-1.4\n',offs=[0];for(let i=0;i<objs.length;i++){offs.push(Buffer.byteLength(pdf,'ascii'));pdf+=(i+1)+' 0 obj\n'+objs[i]+'\nendobj\n';}
+ const x=Buffer.byteLength(pdf,'ascii');pdf+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n';for(let i=1;i<offs.length;i++)pdf+=String(offs[i]).padStart(10,'0')+' 00000 n \n';pdf+='trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF';return Buffer.from(pdf,'ascii');
 }
 async function sendFlightConfirmationEmail(order,orders,index){
  const key=process.env.RESEND_API_KEY,email=String(order?.contact?.email||'').trim().toLowerCase(),token=String(order?.token||'');
- if(!key||!email||!token||(order.flightEmailSentAt&&order.flightEmailType==='twidyshop-pdf-v2')||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
+ if(!key||!email||!token||(order.flightEmailSentAt&&order.flightEmailType==='twidyshop-pdf-v3')||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);if(!bookings.length||!bookings.every(b=>String(b.status||b.bookingStatus||'').toUpperCase()==='CONFIRMED'))return false;order.status='CONFIRMED';
  const pnrs=[...new Set(bookings.flatMap(b=>(b.airlineLocators||[]).map(x=>x.airlinePnr||x.pnr).filter(Boolean)))];
  const ids=[...new Set(bookings.flatMap(b=>{const d=b.ticketData||{};return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber].filter(Boolean);}).map(String).filter(n=>!pnrs.some(p=>String(p).toUpperCase()===n.toUpperCase())))];
@@ -2550,7 +2612,7 @@ async function sendFlightConfirmationEmail(order,orders,index){
  const segments=bookings.flatMap(b=>Array.isArray(b.journey?.segments)?b.journey.segments:[]);
  const itinerary=segments.map(x=>'<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+esc((x.carrier?.marketingName||x.carrier?.name||x.airlineName||'Maskapai')+' '+(x.flight?.marketingNumber||x.flight?.number||x.flightNumber||''))+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+esc((x.originCode||x.origin?.code||'-')+' → '+(x.destinationCode||x.destination?.code||'-'))+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+esc(x.departureTime||x.departureDateTime||'-')+'</td></tr>').join('');
  const html='<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#172033;line-height:1.6"><div style="background:#0b1730;color:#fff;padding:22px;border-radius:14px 14px 0 0"><b style="font-size:20px;letter-spacing:2px">TWIDYSHOP</b><div style="color:#bfdbfe">Dokumen perjalanan terlampir</div></div><div style="border:1px solid #e5e7eb;padding:22px;border-radius:0 0 14px 14px"><h2>Pemesanan Anda terkonfirmasi</h2><p>Pembayaran diterima dan Nuitee telah mengonfirmasi booking penerbangan Anda. Dokumen perjalanan PDF TwidyShop terlampir.</p><p><b>Order ID:</b> '+esc(order.orderId)+'<br><b>Booking reference:</b> '+esc(bookings.map(b=>b.bookingRef).filter(Boolean).join(', ')||'-')+'<br><b>PNR maskapai:</b> '+esc(pnrs.join(', ')||'-')+(ids.length?'<br><b>Nomor e-ticket:</b> '+esc(ids.join(', ')):'')+'</p>'+(itinerary?'<table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th align="left">Maskapai</th><th align="left">Rute</th><th align="left">Berangkat</th></tr>'+itinerary+'</table>':'')+'<p style="font-size:12px;color:#64748b">PDF terlampir merupakan dokumen perjalanan yang dibuat TwidyShop dari data Nuitee, bukan file e-ticket resmi maskapai. PNR bukan nomor e-ticket.</p></div></div>';
- try{const pdf=createFlightTicketPdf(order),filename='Dokumen-Tiket-'+String(order.orderId||'TwidyShop').replace(/[^A-Za-z0-9-]/g,'')+'.pdf';await axios.post('https://api.resend.com/emails',{from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Dokumen tiket penerbangan - '+String(order.orderId||''),html,attachments:[{filename,content:pdf.toString('base64')}]},{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-flight-pdf-v2-'+token},timeout:25000});order.flightEmailSentAt=new Date().toISOString();order.flightEmailType='twidyshop-pdf-v2';orders[index]=order;saveFlightOrders(orders);return true;}catch(error){console.error('[Resend Flight PDF]',order.orderId,error.response?.data||error.message);return false;}
+ try{const pdf=createFlightTicketPdf(order),filename='Dokumen-Tiket-'+String(order.orderId||'TwidyShop').replace(/[^A-Za-z0-9-]/g,'')+'.pdf';await axios.post('https://api.resend.com/emails',{from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Dokumen tiket penerbangan - '+String(order.orderId||''),html,attachments:[{filename,content:pdf.toString('base64')}]},{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-flight-pdf-v2-'+token},timeout:25000});order.flightEmailSentAt=new Date().toISOString();order.flightEmailType='twidyshop-pdf-v3';orders[index]=order;saveFlightOrders(orders);return true;}catch(error){console.error('[Resend Flight PDF]',order.orderId,error.response?.data||error.message);return false;}
 }
 
 app.post('/api/flights/complete',async(req,res)=>{
@@ -2561,7 +2623,7 @@ app.post('/api/flights/complete',async(req,res)=>{
  const order=orders[index];
  if(order.environment!==cfg.environment)return res.status(409).json({success:false,message:'Environment pembayaran berbeda dari sesi pesanan.'});
  if(transactionId!==String(order.transactionId)||prebookId!==String(order.prebookId))return res.status(403).json({success:false,message:'Sesi pembayaran tidak cocok. Booking tidak diproses.'});
- if(order.status==='CONFIRMED'&&order.booking?.bookingId){if(!order.flightEmailSentAt||order.flightEmailType!=='twidyshop-pdf-v2')await sendFlightConfirmationEmail(order,orders,index);return res.json({success:true,order:flightPublicOrder(order)});}
+ if(order.status==='CONFIRMED'&&order.booking?.bookingId){if(!order.flightEmailSentAt||order.flightEmailType!=='twidyshop-pdf-v3')await sendFlightConfirmationEmail(order,orders,index);return res.json({success:true,order:flightPublicOrder(order)});}
  if(flightBookingInFlight.has(token)||order.status==='BOOKING_REQUESTED')return res.status(202).json({success:false,message:'Booking sedang diverifikasi. Jangan kirim pembayaran ulang.',order:flightPublicOrder(order)});
  if(order.status!=='PAYMENT_PENDING')return res.status(409).json({success:false,message:'Status pesanan tidak mengizinkan booking ulang.',order:flightPublicOrder(order)});
  flightBookingInFlight.add(token);order.status='BOOKING_REQUESTED';saveFlightOrders(orders);
@@ -2611,7 +2673,7 @@ app.get('/api/flights/order/:token', async (req,res)=>{
   else if(statuses.some(status=>status==='CANCELLED'||status==='CANCELLED_WITH_CHARGES')){order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Status salah satu tiket berubah menjadi pembatalan. Periksa detail setiap tiket.';}
   orders[index]=order;saveFlightOrders(orders);
  }
- if((String(order.status||'').toUpperCase()==='CONFIRMED'||trackedBookings.length&&trackedBookings.every(b=>String(b.status||b.bookingStatus||'').toUpperCase()==='CONFIRMED'))&&(!order.flightEmailSentAt||order.flightEmailType!=='twidyshop-pdf-v2'))await sendFlightConfirmationEmail(order,orders,index);
+ if((String(order.status||'').toUpperCase()==='CONFIRMED'||trackedBookings.length&&trackedBookings.every(b=>String(b.status||b.bookingStatus||'').toUpperCase()==='CONFIRMED'))&&(!order.flightEmailSentAt||order.flightEmailType!=='twidyshop-pdf-v3'))await sendFlightConfirmationEmail(order,orders,index);
  return res.json({success:true,order:flightPublicOrder(order)});
 });
 
@@ -2695,12 +2757,10 @@ app.get('/api/flights/invoice/:token', async (req,res)=>{
  const bookingId=String(order.booking?.bookingId||order.bookings?.[0]?.bookingId||'').trim();
  if(!bookingId)return res.status(404).json({success:false,message:'Booking ID Nuitee belum tersedia.'});
  try{
-  const url='https://api.wlbl.cloud/v1/invoices/'+encodeURIComponent(bookingId)+'?attachment&key='+encodeURIComponent(cfg.apiKey);
-  const response=await axios.get(url,{responseType:'arraybuffer',timeout:30000,validateStatus:status=>status>=200&&status<300});
-  const pdf=Buffer.from(response.data);
-  if(pdf.length<8||pdf.subarray(0,5).toString('ascii')!=='%PDF-')throw new Error('Nuitee tidak mengembalikan dokumen PDF yang valid.');
+  const pdf=createFlightTicketPdf(order);
+  if(pdf.length<8||pdf.subarray(0,5).toString('ascii')!=='%PDF-')throw new Error('Dokumen PDF TwidyShop tidak valid.');
   res.setHeader('Content-Type','application/pdf');
-  res.setHeader('Content-Disposition','inline; filename="Booking-Invoice-'+String(order.orderId||'flight').replace(/[^a-z0-9_-]/gi,'')+'.pdf"');
+  res.setHeader('Content-Disposition','inline; filename="E-Ticket-Invoice-'+String(order.orderId||'flight').replace(/[^a-z0-9_-]/gi,'')+'.pdf"');
   res.setHeader('Cache-Control','private, no-store');
   return res.status(200).send(pdf);
  }catch(error){
