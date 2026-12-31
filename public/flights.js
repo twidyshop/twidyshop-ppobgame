@@ -207,64 +207,15 @@ function showFlightPassengerForm(){
  const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Menyiapkan pembayaran...';try{await startNextFlightPayment(queue[0],passengerData);modal.remove();}catch(error){button.disabled=false;button.textContent='Lanjut ke pembayaran Nuitee';alert(error.message||'Gagal menyiapkan pembayaran.');}
  };
 }
-function flightServicePrice(service,currency){
- const p=service?.pricing?.display||service?.price?.display||service?.pricing||{};
- const amount=Number(p.amount??p.total??service?.amount??service?.price??0),cur=String(p.currency||service?.currency||currency||'IDR');
- return amount>0?money(amount,cur):'Harga mengikuti Nuitee';
-}
-function showFlightExtras(data,passengerData){
- const groups=Array.isArray(data.servicesAttachable?.groups)?data.servicesAttachable.groups:[];
- const available=groups.filter(g=>Array.isArray(g.services)&&g.services.length);
- if(!available.length)return Promise.resolve([]);
- return new Promise(resolve=>{
-  const modal=document.createElement('div');modal.id='flightExtrasModal';modal.className='fixed inset-0 z-[185] overflow-y-auto bg-black/85 p-3';
-  const pax=Array.isArray(passengerData?.passengers)?passengerData.passengers:[];
-  const paxNames=pax.map((p,i)=>(p.firstName+' '+p.lastName).trim()||('Penumpang '+(i+1)));
-  const cards=available.map((group,gi)=>{
-   const groupLabel=group.label||group.name||((String(group.category||group.type||'').toLowerCase().includes('bag')?'Bagasi tambahan':'Pilihan kursi'));
-   const services=group.services.map((service,si)=>{
-    const id=String(service.serviceId||'');if(!id)return '';
-    const name=service.name||service.label||groupLabel;
-    const detail=service.description||service.metadata?.baggage?.description||service.metadata?.seat?.seatNumber||'';
-    const paxType=String(service.passengerType||'').toUpperCase();
-    const defaultPax=pax.findIndex(p=>paxType==='ALL'||(paxType==='ADT'&&p.passengerType===0)||(paxType==='CHD'&&p.passengerType===1)||(paxType==='INF'&&p.passengerType===2));
-    const max=Math.max(1,Math.min(20,Number(service.metadata?.baggage?.maxQuantity||service.maxQuantity||1)));
-    return '<label class="flex gap-3 rounded-xl border border-slate-700 bg-[#0b1424] p-3"><input type="checkbox" class="flight-extra-check mt-1 h-4 w-4 accent-sky-300" data-service-id="'+esc(id)+'" data-max="'+max+'" data-group="'+gi+'" data-service="'+si+'"><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-white">'+esc(name)+'</span><span class="mt-1 block text-[10px] text-slate-400">'+esc(detail||groupLabel)+'</span><span class="mt-2 block text-xs font-bold text-sky-200">'+esc(flightServicePrice(service,data.currency))+'</span><span class="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">Untuk <select class="flight-extra-pax rounded-lg border border-slate-600 bg-[#111e32] px-2 py-1 text-white">'+paxNames.map((n,i)=>'<option value="'+i+'" '+(i===Math.max(0,defaultPax)?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>'+(max>1?' Jumlah <select class="flight-extra-qty rounded-lg border border-slate-600 bg-[#111e32] px-2 py-1 text-white">'+Array.from({length:max},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('')+'</select>':'')+'</span></span></label>';
-   }).join('');
-   return '<section class="mt-4"><h4 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-sky-200">'+esc(groupLabel)+'</h4><div class="space-y-2">'+services+'</div></section>';
-  }).join('');
-  modal.innerHTML='<div class="mx-auto my-5 w-full max-w-xl rounded-2xl border border-slate-600 bg-[#101827] p-5"><div class="flex items-center justify-between gap-3"><div><p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Layanan tambahan Nuitee</p><h3 class="mt-1 text-lg font-extrabold text-white">Lengkapi perjalananmu</h3></div><span class="rounded-full bg-slate-700 px-3 py-1 text-[10px] text-slate-300">Opsional</span></div><p class="mt-2 text-xs text-slate-400">Pilih bagasi atau kursi yang tersedia. Harga berasal dari Nuitee dan akan ditambahkan ke total pembayaran.</p>'+cards+'<div class="mt-5 rounded-xl border border-slate-700 bg-[#0b1424] p-3 text-[10px] text-slate-400">Layanan hanya tersedia jika ditawarkan oleh maskapai untuk penerbangan ini. Kamu bisa melewati langkah ini.</div><div class="mt-4 grid grid-cols-2 gap-2"><button type="button" id="flightExtrasSkip" class="rounded-xl border border-slate-600 px-3 py-3 text-xs font-bold text-slate-300">Lewati</button><button type="button" id="flightExtrasApply" class="rounded-xl bg-sky-300 px-3 py-3 text-xs font-extrabold text-slate-950">Terapkan pilihan</button></div></div>';
-  document.body.appendChild(modal);
-  const finish=selected=>{modal.remove();resolve(selected);};
-  modal.querySelector('#flightExtrasSkip').onclick=()=>finish([]);
-  modal.querySelector('#flightExtrasApply').onclick=()=>{
-   const selected=[];
-   modal.querySelectorAll('.flight-extra-check:checked').forEach(check=>{
-    const group=available[Number(check.dataset.group)],service=group?.services?.[Number(check.dataset.service)];
-    if(!service)return;
-    selected.push({serviceId:check.dataset.serviceId,passengerIndex:Number(check.parentElement.querySelector('.flight-extra-pax')?.value||0),quantity:Number(check.parentElement.querySelector('.flight-extra-qty')?.value||1),...(service.segmentKey?{segmentKey:service.segmentKey}:{})});
-   });
-   finish(selected);
-  };
- });
-}
 async function startNextFlightPayment(item,passengerData){
  const response=await fetch('/api/flights/prebook',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:item.offerId,sessionId:item.sessionId,contact:passengerData.contact,passengers:passengerData.passengers,baggage:item.baggage??null,segmentFares:item.segmentFares??[],fare:item.fare??null})});
  const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'Prebook tiket gagal.');
- let payment={...data};
- const selected=await showFlightExtras(data,passengerData);
- if(selected.length){
-  const attach=await fetch('/api/flights/services',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderToken:data.orderToken,selectedServices:selected})});
-  const updated=await attach.json();if(!attach.ok||!updated.success)throw new Error(updated.message||'Gagal menerapkan layanan tambahan.');
-  payment={...payment,...updated};
- }
  let modal=document.getElementById('flightPaymentModal');if(modal)modal.remove();
  modal=document.createElement('div');modal.id='flightPaymentModal';modal.className='fixed inset-0 z-[180] flex items-center justify-center overflow-y-auto bg-black/85 p-3';
- modal.innerHTML='<div class="w-full max-w-xl rounded-2xl border border-slate-600 bg-[#101827] p-5"><p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Pembayaran aman · '+(item.direction==='roundtrip'?'Tiket pergi-pulang':item.direction==='back'?'Tiket pulang':'Tiket pergi')+'</p><h3 class="mt-1 text-lg font-extrabold text-white">Selesaikan pembayaran tiket</h3><div class="my-4 rounded-xl border border-slate-700 bg-[#0b1424] p-3"><div class="flex justify-between gap-3 text-xs"><span class="text-slate-400">Total final Nuitee'+(selected.length?' · termasuk layanan tambahan':'')+'</span><strong class="text-lg text-sky-200">'+money(payment.amount,payment.currency)+'</strong></div></div><div id="flightPaymentElement" class="min-h-[180px] rounded-xl bg-white p-3 text-slate-900"></div><p class="mt-3 text-center text-[10px] text-slate-400">Pembayaran melalui Payment SDK resmi Nuitee.</p></div>';
+ modal.innerHTML='<div class="w-full max-w-xl rounded-2xl border border-slate-600 bg-[#101827] p-5"><p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Pembayaran aman · '+(item.direction==='roundtrip'?'Tiket pergi-pulang':item.direction==='back'?'Tiket pulang':'Tiket pergi')+'</p><h3 class="mt-1 text-lg font-extrabold text-white">Selesaikan pembayaran tiket</h3><div class="my-4 rounded-xl border border-slate-700 bg-[#0b1424] p-3"><div class="flex justify-between gap-3 text-xs"><span class="text-slate-400">Total final Nuitee</span><strong class="text-lg text-sky-200">'+money(data.amount,data.currency)+'</strong></div></div><div id="flightPaymentElement" class="min-h-[180px] rounded-xl bg-white p-3 text-slate-900"></div><p class="mt-3 text-center text-[10px] text-slate-400">Pembayaran melalui Payment SDK resmi Nuitee.</p></div>';
  document.body.appendChild(modal);$('flightPaymentElement').innerHTML='<p class="py-10 text-center text-sm text-slate-500">Menyiapkan pembayaran aman...</p>';
  await loadFlightPaymentSdk();$('flightPaymentElement').innerHTML='';
- const paymentReturnUrl=new URL(data.returnUrl,location.origin);paymentReturnUrl.searchParams.set('tid',payment.transactionId);
- new window.LiteAPIPayment({publicKey:payment.publicKey,secretKey:payment.secretKey,returnUrl:paymentReturnUrl.toString(),targetElement:'#flightPaymentElement',appearance:{theme:'flat'},options:{business:{name:'TwidyShop Flight'}}}).handlePayment();
+ new window.LiteAPIPayment({publicKey:data.publicKey,secretKey:data.secretKey,returnUrl:location.origin+data.returnUrl,targetElement:'#flightPaymentElement',appearance:{theme:'flat'},options:{business:{name:'TwidyShop Flight'}}}).handlePayment();
 }
 async function handleFlightPaymentReturn(){
  const params=new URLSearchParams(location.search);if(params.get('flight_payment')!=='success')return;
