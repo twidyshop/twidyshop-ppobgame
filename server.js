@@ -2444,7 +2444,7 @@ app.post('/api/flights/prebook', async (req,res) => {
   documentIssueCountry:String(p.documentIssueCountry||p.nationality||'').toUpperCase(),documentExpiry:String(p.documentExpiry||'')
  }));
  const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'));
- if(!offerId||offerId.length>5000||sessionId.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!firstName||!lastName||phoneCountryCode.length<1||phoneNumber.length<6||!cleanPassengers.length||cleanPassengers.some(p=>![0,1,2].includes(p.passengerType)||!p.firstName||!p.lastName||!validDate(p.birthday)||!['M','F'].includes(p.gender)||!/^[A-Z]{2}$/.test(p.nationality)||!p.documentNumber||!validDate(p.documentExpiry)||!/^[A-Z]{2}$/.test(p.documentIssueCountry))){
+ if(!offerId||offerId.length>5000||sessionId.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!firstName||!lastName||phoneCountryCode.length<1||phoneNumber.length<6||!cleanPassengers.length||cleanPassengers.some(p=>![0,1,2].includes(p.passengerType)||!p.firstName||!p.lastName||!validDate(p.birthday)||!['M','F'].includes(p.gender)||!/^[A-Z]{2}$/.test(p.nationality)||!p.documentNumber||(p.documentExpiry&&!validDate(p.documentExpiry))||!/^[A-Z]{2}$/.test(p.documentIssueCountry))){
   return res.status(400).json({success:false,message:'Periksa data kontak dan seluruh data penumpang. Tanggal lahir, jenis kelamin, kewarganegaraan, serta dokumen perjalanan wajib lengkap.'});
  }
  try{
