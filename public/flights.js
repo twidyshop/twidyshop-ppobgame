@@ -192,8 +192,12 @@ function showFlightPassengerForm(){
  if(legs.length!==1)return alert('Pilih penerbangan terlebih dahulu.');
  if(!legs.every(x=>verifiedOffers[x.offer.offerId]))return alert('Verifikasi harga setiap penerbangan terlebih dahulu.');
  const requirements=legs.map(x=>verifiedOffers[x.offer.offerId]?.bookingRequirements||{});
+ // WNI pada rute domestik Indonesia cukup memakai kewarganegaraan + NIK.
+ // Jangan tampilkan/mengirim field dokumen perjalanan kedua untuk rute domestik.
+ const indonesiaAirports=new Set('AAP ABU ACG AEG AGD AHI AIP AKQ ALA AMQ AND ARJ ARS ARU ATB AUU BDO BEJ BIK BJW BJK BKS BMU BPN BTH BTJ BTW BUW BYQ CGK CIL CXP DIL DJB DJJ DLU DPS DTB EWE ENE FKQ FLZ GNS GTO HLP IAA IAX ILA INX JBB JIO JOG KAZ KBU KDI KET KNG KNO KOE KSR KTG KWB LHI LKA LLO LMA LOP LPU LUV LUW LWE LYG MAF MJU MKQ MLG MOF MPA MNA MND MNO MPA MPS MRX MXB NAH NAM NBX NNX NRE NTI OTI OTU PAA PKN PKU PLM PLW PNK PPR PUM PWL RDE RTG RGT RKI RKO ROD RTI SAU SBW SGQ SIQ SIN SQR SOQ SQN SWQ SXK TJB TJS TKG TLI TMC TMY TNJ TNB TNC TND TNJ TPK TRK TTE TTR UPG WGP WMX WNI WOK WOT WSO WUB YIA'.split(' '));
+ const domesticIndonesia=indonesiaAirports.has(String(context.origin||'').toUpperCase())&&indonesiaAirports.has(String(context.destination||'').toUpperCase());
  const documentRequired=value=>{if(value==null)return false;if(typeof value==='string')return /^(required|mandatory|true)$/i.test(value.trim());if(typeof value==='boolean')return value;if(Array.isArray(value))return value.some(documentRequired);if(typeof value==='object')return [value.required,value.isRequired,value.mandatory,value.status,value.requirement].some(documentRequired);return false;};
- const needsDocument=requirements.some(x=>documentRequired(x.document)||documentRequired(x.documents)||documentRequired(x.travelDocument)||documentRequired(x.passport));
+ const needsDocument=!domesticIndonesia&&requirements.some(x=>documentRequired(x.document)||documentRequired(x.documents)||documentRequired(x.travelDocument)||documentRequired(x.passport));
  const documentTypes=[...new Set(requirements.flatMap(x=>[...(Array.isArray(x.documentTypes)?x.documentTypes:[]),...(Array.isArray(x.document?.types)?x.document.types:[]),...(Array.isArray(x.documents?.types)?x.documents.types:[])]))];if(!documentTypes.length)documentTypes.push('id_card');
  const defaultDocumentType=documentTypes.includes('id_card')?'id_card':documentTypes[0];
  const types=[...Array(context.adults).fill(0),...Array(context.children).fill(1),...Array(context.infants).fill(2)];
