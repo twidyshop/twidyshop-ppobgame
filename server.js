@@ -2564,6 +2564,33 @@ app.get('/api/flights/order/:token', async (req,res)=>{
  return res.json({success:true,order:flightPublicOrder(order)});
 });
 
+
+app.get('/api/flights/invoice/:token', async (req,res)=>{
+ const token=String(req.params.token||'').toLowerCase();
+ if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
+ const order=readFlightOrders().find(x=>x.token===token);
+ if(!order)return res.status(404).json({success:false,message:'Pesanan pesawat tidak ditemukan.'});
+ if(String(order.status||'').toUpperCase()!=='CONFIRMED')return res.status(409).json({success:false,message:'Invoice tersedia setelah tiket terkonfirmasi.'});
+ const cfg=getNuiteeFlightsConfig();
+ if(!cfg||order.environment!==cfg.environment)return res.status(503).json({success:false,message:'Konfigurasi Nuitee untuk environment pesanan tidak tersedia.'});
+ const bookingId=String(order.booking?.bookingId||order.bookings?.[0]?.bookingId||'').trim();
+ if(!bookingId)return res.status(404).json({success:false,message:'Booking ID Nuitee belum tersedia.'});
+ try{
+  const url='https://api.wlbl.cloud/v1/invoices/'+encodeURIComponent(bookingId)+'?attachment&key='+encodeURIComponent(cfg.apiKey);
+  const response=await axios.get(url,{responseType:'arraybuffer',timeout:30000,validateStatus:status=>status>=200&&status<300});
+  const pdf=Buffer.from(response.data);
+  if(pdf.length<8||pdf.subarray(0,5).toString('ascii')!=='%PDF-')throw new Error('Nuitee tidak mengembalikan dokumen PDF yang valid.');
+  res.setHeader('Content-Type','application/pdf');
+  res.setHeader('Content-Disposition','inline; filename="Booking-Invoice-'+String(order.orderId||'flight').replace(/[^a-z0-9_-]/gi,'')+'.pdf"');
+  res.setHeader('Cache-Control','private, no-store');
+  return res.status(200).send(pdf);
+ }catch(error){
+  const detail=error.response?.data?Buffer.from(error.response.data).toString('utf8').slice(0,300):error.message;
+  console.error('[Nuitee Flights Invoice]',bookingId,error.response?.status||'',detail);
+  return res.status(502).json({success:false,message:'Invoice Nuitee belum dapat diambil: '+String(detail||'silakan coba lagi').slice(0,220)});
+ }
+});
+
 // ROUTING SPA
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'), {
