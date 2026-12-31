@@ -2561,7 +2561,7 @@ app.post('/api/flights/complete',async(req,res)=>{
  const order=orders[index];
  if(order.environment!==cfg.environment)return res.status(409).json({success:false,message:'Environment pembayaran berbeda dari sesi pesanan.'});
  if(transactionId!==String(order.transactionId)||prebookId!==String(order.prebookId))return res.status(403).json({success:false,message:'Sesi pembayaran tidak cocok. Booking tidak diproses.'});
- if(order.status==='CONFIRMED'&&order.booking?.bookingId)return res.json({success:true,order:flightPublicOrder(order)});
+ if(order.status==='CONFIRMED'&&order.booking?.bookingId){if(!order.flightEmailSentAt)await sendFlightConfirmationEmail(order,orders,index);return res.json({success:true,order:flightPublicOrder(order)});}
  if(flightBookingInFlight.has(token)||order.status==='BOOKING_REQUESTED')return res.status(202).json({success:false,message:'Booking sedang diverifikasi. Jangan kirim pembayaran ulang.',order:flightPublicOrder(order)});
  if(order.status!=='PAYMENT_PENDING')return res.status(409).json({success:false,message:'Status pesanan tidak mengizinkan booking ulang.',order:flightPublicOrder(order)});
  flightBookingInFlight.add(token);order.status='BOOKING_REQUESTED';saveFlightOrders(orders);
