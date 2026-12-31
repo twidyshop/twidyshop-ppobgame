@@ -156,14 +156,19 @@ if(context?.trip==='roundtrip'){$('flightRoundTripSteps').classList.remove('hidd
 const selected=Object.entries(selectedFares).map(([k,id])=>{const j=results.find(x=>fareKey(x)===k);return {journey:j,offer:j?.offers?.find(o=>String(o.offerId)===id)};}).filter(x=>x.offer);
 const summary=$('flightFareSummary');
 if(selected.length){const current=selected[0];selectedLegOffers[roundTripStep]={journey:current.journey,offer:current.offer,sessionId:flightSessionId,direction:roundTripStep};}
-const legs=[selectedLegOffers.go,selectedLegOffers.back].filter(Boolean);
-const finalLeg=context?.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go;const finalOfferId=finalLeg?.offer?.offerId;const total=Number(verifiedOffers[finalOfferId]?.price||finalLeg?.offer?.price||0);
+const legs=[selectedLegOffers.go,...(selectedLegOffers.back?[selectedLegOffers.back]:[])].filter(Boolean);
+const roundTripComplete=context?.trip==='roundtrip'&&Boolean(selectedLegOffers.go&&selectedLegOffers.back);
+const finalLeg=context?.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go;
+const finalOfferId=finalLeg?.offer?.offerId;
+const total=Number(verifiedOffers[finalOfferId]?.price||finalLeg?.offer?.price||0);
 if(legs.length){
  summary.classList.remove('hidden');
- const legRows=legs.map(x=>'<div class="mt-2 flex items-center justify-between gap-3 text-xs"><span class="text-slate-300">'+(x.direction==='back'?'Pulang':'Pergi')+' · '+esc(x.journey?.segments?.[0]?.originCode||'')+' → '+esc(x.journey?.segments?.slice(-1)[0]?.destinationCode||'')+'</span><span class="text-[10px] text-slate-500">Bagian dari tarif pulang-pergi</span></div>').join('');
+ const visibleLegs=context?.trip==='roundtrip'&&!roundTripComplete?[selectedLegOffers.go]:legs;
+ const legRows=visibleLegs.map(x=>'<div class="mt-2 flex items-center justify-between gap-3 text-xs"><span class="text-slate-300">'+(x.direction==='back'?'Pulang':'Pergi')+' · '+esc(x.journey?.segments?.[0]?.originCode||'')+' → '+esc(x.journey?.segments?.slice(-1)[0]?.destinationCode||'')+'</span>'+(context?.trip==='roundtrip'?'<span class="text-[10px] text-slate-500">Bagian dari satu tiket pulang-pergi</span>':'<span class="text-[10px] text-slate-500">Penerbangan terpilih</span>')+'</div>').join('');
  const allVerified=Boolean(finalOfferId&&verifiedOffers[finalOfferId]);
- const action=context?.trip==='roundtrip'&&roundTripStep==='go'?'<button type="button" id="flightContinueReturn" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Lanjut cari penerbangan pulang <i class="fas fa-arrow-right ml-1"></i></button>':context?.trip==='roundtrip'&&!selectedLegOffers.back?'<p class="mt-3 text-[10px] text-amber-200">Pilih penerbangan pulang untuk melanjutkan.</p>':allVerified?'<button type="button" id="flightBookingDetails" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Isi data penumpang & lanjut pembayaran</button>':'<button type="button" id="flightVerifySelected" class="mt-4 w-full rounded-xl border border-sky-300 bg-sky-300/10 px-4 py-3 text-xs font-extrabold text-sky-100">Verifikasi harga & bagasi '+(legs.length===2?'kedua penerbangan':'penerbangan ini')+'</button>';
- summary.innerHTML='<h4 class="text-sm font-extrabold text-white">Ringkasan penerbangan terpilih</h4>'+legRows+'<div class="mt-3 flex items-center justify-between border-t border-slate-700 pt-3"><span class="text-xs font-bold text-slate-300">'+(context?.trip==='roundtrip'&&!selectedLegOffers.back?'Total sementara':'Total '+(legs.length===2?'pergi-pulang':'tiket'))+'</span><strong class="text-xl font-black text-sky-200">'+(context?.trip==='roundtrip'&&!selectedLegOffers.back?'Menunggu tiket pulang':money(total,'IDR'))+'</strong></div><p class="mt-1 text-[10px] text-slate-400">'+paxTotal()+' penumpang · '+(legs.length===2?'tiket pergi dan pulang dipilih terpisah':'harga indikatif, verifikasi sebelum bayar')+'</p>'+action;
+ const action=context?.trip==='roundtrip'&&!roundTripComplete?'<button type="button" id="flightContinueReturn" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Lanjut cari penerbangan pulang <i class="fas fa-arrow-right ml-1"></i></button>':allVerified?'<button type="button" id="flightBookingDetails" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Isi data penumpang & lanjut pembayaran</button>':'<button type="button" id="flightVerifySelected" class="mt-4 w-full rounded-xl border border-sky-300 bg-sky-300/10 px-4 py-3 text-xs font-extrabold text-sky-100">Verifikasi harga & bagasi '+(context?.trip==='roundtrip'?'tiket pergi-pulang':'penerbangan ini')+'</button>';
+ const totalBlock=context?.trip==='roundtrip'&&!roundTripComplete?'<div class="mt-3 border-t border-slate-700 pt-3"><p class="text-xs font-bold text-slate-300">Total pergi-pulang</p><p class="mt-1 text-xs text-amber-200">Pilih penerbangan pulang untuk melihat total akhir. Harga tidak dijumlahkan dua kali.</p></div>':'<div class="mt-3 flex items-center justify-between border-t border-slate-700 pt-3"><span class="text-xs font-bold text-slate-300">'+(context?.trip==='roundtrip'?'Total pergi-pulang':'Total tiket')+'</span><strong class="text-xl font-black text-sky-200">'+money(total,'IDR')+'</strong></div>';
+ summary.innerHTML='<h4 class="text-sm font-extrabold text-white">Ringkasan penerbangan terpilih</h4>'+legRows+totalBlock+'<p class="mt-1 text-[10px] text-slate-400">'+paxTotal()+' penumpang · '+(context?.trip==='roundtrip'?'satu offer resmi Nuitee untuk pergi-pulang':'harga indikatif, verifikasi sebelum bayar')+'</p>'+action;
 }else summary.classList.add('hidden');
 };
 $('flightFilters')?.addEventListener('click',e=>{const b=e.target.closest('button[data-filter]');if(!b)return;const type=b.dataset.filter,v=b.dataset.value;if(type==='stop')activeStop=v;if(type==='time')activeTime=v;if(type==='airline'){activeAirlines.has(v)?activeAirlines.delete(v):activeAirlines.add(v);}renderFlightResults();});
@@ -180,8 +185,9 @@ async function loadFlightPaymentSdk(){
  if(!window.LiteAPIPayment)throw new Error('Payment SDK Nuitee tidak tersedia.');
 }
 function showFlightPassengerForm(){
+ if(context.trip==='roundtrip'&&(!selectedLegOffers.go||!selectedLegOffers.back))return alert('Pilih tiket pergi dan pulang terlebih dahulu.');
  const legs=[context.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go].filter(Boolean);
- if(legs.length!==(context.trip==='roundtrip'?2:1))return alert('Pilih tiket pergi dan pulang terlebih dahulu.');
+ if(legs.length!==1)return alert('Pilih penerbangan terlebih dahulu.');
  if(!legs.every(x=>verifiedOffers[x.offer.offerId]))return alert('Verifikasi harga setiap penerbangan terlebih dahulu.');
  const requirements=legs.map(x=>verifiedOffers[x.offer.offerId]?.bookingRequirements||{});
  const needsDocument=requirements.some(x=>String(x.document||'').toLowerCase()==='required');
@@ -229,7 +235,8 @@ $('flightFareSummary')?.addEventListener('click',async e=>{
  if(e.target.closest('#flightContinueReturn')){if(!selectedLegOffers.go)return;await loadFlightLeg('back');$('flightResultsSection').scrollIntoView({behavior:'smooth',block:'start'});return;}
  if(e.target.closest('#flightVerifySelected')){
   const button=e.target.closest('#flightVerifySelected'),legsToVerify=[context?.trip==='roundtrip'?selectedLegOffers.back:selectedLegOffers.go].filter(Boolean);
-  if(legsToVerify.length!==(context?.trip==='roundtrip'?2:1))return;
+  if(context?.trip==='roundtrip'&&(!selectedLegOffers.go||!selectedLegOffers.back)){showMessage('Pilih penerbangan pergi dan pulang terlebih dahulu.',false);return;}
+  if(legsToVerify.length!==1)return;
   button.disabled=true;button.textContent='Memverifikasi harga & bagasi...';
   try{
    for(const leg of [...new Map(legsToVerify.map(x=>[String(x.offer.offerId),x])).values()]){
