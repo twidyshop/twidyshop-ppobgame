@@ -2441,15 +2441,23 @@ const readFlightOrders = () => {
 };
 const saveFlightOrders = data => fs.writeFileSync(flightOrdersFile, JSON.stringify(data.slice(-3000), null, 2));
 const flightBookingInFlight = new Set();
-const flightPublicOrder = order => ({
- orderToken: order.token, orderId: order.orderId, status: order.status, paymentStatus: order.paymentStatus,
- amount: order.amount, currency: order.currency, createdAt: order.createdAt,
- contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email } : null,
- journey: order.booking?.journey || order.journey || null,
- bookingId: order.booking?.bookingId || null, bookingRef: order.booking?.bookingRef || null,
- airlineLocators: Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators : [],
- message: order.publicMessage || null
-});
+const flightPublicOrder = order => {
+ const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
+ return {
+  orderToken: order.token, orderId: order.orderId, status: order.status, paymentStatus: order.paymentStatus,
+  amount: order.amount, currency: order.currency, createdAt: order.createdAt,
+  contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email } : null,
+  journey: order.booking?.journey || order.journey || null,
+  bookingId: order.booking?.bookingId || null, bookingRef: order.booking?.bookingRef || null,
+  airlineLocators: Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators : [],
+  bookings: bookings.map((booking,index)=>({
+   leg: index===0?'go':index===1?'back':'other', bookingId:booking.bookingId||null,
+   bookingRef:booking.bookingRef||null, status:String(booking.status||booking.bookingStatus||'').toUpperCase(),
+   journey:booking.journey||null, airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[]
+  })),
+  message: order.publicMessage || null
+ };
+};
 app.post('/api/flights/prebook', async (req,res) => {
  const cfg=getNuiteeFlightsConfig();
  if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
@@ -2512,11 +2520,15 @@ app.post('/api/flights/complete',async(req,res)=>{
    prebookId:order.prebookId,payment:{method:'TRANSACTION_ID',transactionId:order.transactionId},clientReference:order.orderId
   },nuiteeRequestConfig(cfg.apiKey,90000));
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Konfirmasi booking gagal.');
-  const payload=response.data?.data,result=Array.isArray(payload)?payload[0]:payload||response.data||{},booking=result.booking||result;
-  order.booking=booking;order.paymentStatus='PAID';order.paymentConfirmedAt=new Date().toISOString();
-  const status=String(booking.status||booking.bookingStatus||'').toUpperCase();
-  if(status==='CONFIRMED'&&booking.bookingId){order.status='CONFIRMED';order.publicMessage='Tiket berhasil dikonfirmasi oleh Nuitee.';}
-  else {order.status=status==='CREATED'||status==='PENDING'||status==='PENDING_CONFIRMATION'?'PENDING_CONFIRMATION':'BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran diterima. Status tiket masih menunggu konfirmasi Nuitee.';}
+  const payload=response.data?.data??response.data??{};
+  const bookingItems=Array.isArray(payload)?payload:Array.isArray(payload.bookings)?payload.bookings:Array.isArray(payload.tickets)?payload.tickets:[payload];
+  const bookings=bookingItems.flatMap(item=>Array.isArray(item?.booking)?item.booking:[item?.booking||item]).filter(item=>item&&item.bookingId);
+  if(!bookings.length)throw new Error('Nuitee belum mengembalikan Booking ID yang dapat disimpan.');
+  order.bookings=bookings;order.booking=bookings[0];order.paymentStatus='PAID';order.paymentConfirmedAt=new Date().toISOString();
+  const statuses=bookings.map(item=>String(item.status||item.bookingStatus||'').toUpperCase());
+  if(statuses.every(status=>status==='CONFIRMED')){order.status='CONFIRMED';order.publicMessage='Seluruh tiket berhasil dikonfirmasi oleh Nuitee.';}
+  else if(statuses.some(status=>['CREATED','PENDING','PENDING_CONFIRMATION'].includes(status))){order.status='PENDING_CONFIRMATION';order.publicMessage='Pembayaran diterima. Sebagian atau seluruh tiket masih menunggu konfirmasi maskapai.';}
+  else {order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran diterima. Status satu atau lebih tiket perlu diperiksa di Nuitee.';}
   order.completedAt=new Date().toISOString();orders[index]=order;saveFlightOrders(orders);
   return res.status(order.status==='CONFIRMED'?200:202).json({success:order.status==='CONFIRMED',order:flightPublicOrder(order)});
  }catch(error){
@@ -2531,17 +2543,22 @@ app.get('/api/flights/order/:token', async (req,res)=>{
  const token=String(req.params.token||'').toLowerCase();if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan tidak ditemukan.'});
  const order=orders[index],cfg=getNuiteeFlightsConfig();
- if(cfg&&order.environment===cfg.environment&&order.booking?.bookingId&&!['CONFIRMED','CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(order.status)){
-  try{
-   const latest=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(order.booking.bookingId),nuiteeRequestConfig(cfg.apiKey,20000));
-   const payload=latest.data?.data,result=Array.isArray(payload)?payload[0]:payload||latest.data||{},booking=result.booking||result;
-   if(booking.bookingId){order.booking=booking;const status=String(booking.status||'').toUpperCase();
-    if(status==='CONFIRMED'){order.status='CONFIRMED';order.publicMessage='Tiket berhasil dikonfirmasi dan diterbitkan oleh maskapai.';}
-    else if(status==='PENDING_CONFIRMATION'||status==='CREATED'){order.status='PENDING_CONFIRMATION';order.publicMessage='Pembayaran diterima. Tiket sedang menunggu konfirmasi maskapai.';}
-    else if(status==='CANCELLED'||status==='CANCELLED_WITH_CHARGES'){order.status=status;order.publicMessage='Status tiket diperbarui oleh Nuitee: '+status+'.';}
-    orders[index]=order;saveFlightOrders(orders);
-   }
-  }catch(error){console.warn('[Nuitee Flights Status]',error.response?.status||'',error.response?.data?.error?.message||error.message);}
+ const trackedBookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
+ if(cfg&&order.environment===cfg.environment&&trackedBookings.length&&trackedBookings.some(booking=>!['CONFIRMED','CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(booking.status||'').toUpperCase()))){
+  for(let i=0;i<trackedBookings.length;i++){
+   const current=trackedBookings[i];if(!current.bookingId||['CONFIRMED','CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(current.status||'').toUpperCase()))continue;
+   try{
+    const latest=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(current.bookingId),nuiteeRequestConfig(cfg.apiKey,20000));
+    const payload=latest.data?.data??latest.data??{},result=Array.isArray(payload)?payload[0]:payload,booking=result?.booking||result;
+    if(booking?.bookingId)trackedBookings[i]=booking;
+   }catch(error){console.warn('[Nuitee Flights Status]',current.bookingId,error.response?.status||'',error.response?.data?.error?.message||error.message);}
+  }
+  order.bookings=trackedBookings;order.booking=trackedBookings[0]||order.booking;
+  const statuses=trackedBookings.map(booking=>String(booking.status||booking.bookingStatus||'').toUpperCase());
+  if(statuses.length&&statuses.every(status=>status==='CONFIRMED')){order.status='CONFIRMED';order.publicMessage='Seluruh tiket berhasil dikonfirmasi dan diterbitkan oleh maskapai.';}
+  else if(statuses.some(status=>['PENDING_CONFIRMATION','CREATED','PENDING'].includes(status))){order.status='PENDING_CONFIRMATION';order.publicMessage='Pembayaran diterima. Sebagian atau seluruh tiket masih menunggu konfirmasi maskapai.';}
+  else if(statuses.some(status=>status==='CANCELLED'||status==='CANCELLED_WITH_CHARGES')){order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Status salah satu tiket berubah menjadi pembatalan. Periksa detail setiap tiket.';}
+  orders[index]=order;saveFlightOrders(orders);
  }
  return res.json({success:true,order:flightPublicOrder(order)});
 });
