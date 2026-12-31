@@ -2505,26 +2505,38 @@
                 };
                 const airportCode = value => typeof value === 'string' ? value : pick(value?.code,value?.iataCode,value?.airportCode,value?.iata,value?.name,'-');
                 const airportName = value => typeof value === 'object' && value ? pick(value.name,value.airportName,value.city,'') : '';
-                const segmentSources = [o.journey, ...bookings.map(b=>b.journey), ...bookings];
-                const segments = [];
-                for (const source of segmentSources) {
-                    for (const candidate of [...list(source?.segments),...list(source?.flightSegments),...list(source?.legs)]) {
-                        if (candidate && !segments.includes(candidate)) segments.push(candidate);
-                    }
+                // Gunakan satu itinerary kanonis saja. Menggabungkan order + booking
+                // membuat rute pulang-pergi tampil dua kali.
+                const segmentSource = [o.journey, ...bookings.map(b=>b.journey), ...bookings]
+                    .find(source => source && (list(source.segments).length || list(source.flightSegments).length || list(source.legs).length));
+                const segments = segmentSource
+                    ? [...list(segmentSource.segments), ...list(segmentSource.flightSegments), ...list(segmentSource.legs)]
+                    : [];
+                const uniqueSegments = [];
+                const segmentKeys = new Set();
+                for (const segment of segments) {
+                    const key = [
+                        pick(segment.segmentKey, segment.key, ''),
+                        pick(segment.originCode, segment.origin?.code, ''),
+                        pick(segment.destinationCode, segment.destination?.code, ''),
+                        pick(segment.departureTime, segment.departureDateTime, segment.departureAt, ''),
+                        pick(segment.flight?.marketingNumber, segment.flight?.number, segment.flightNumber, '')
+                    ].join('|');
+                    if (!segmentKeys.has(key)) { segmentKeys.add(key); uniqueSegments.push(segment); }
                 }
                 const money = (value,currency) => Number.isFinite(Number(value)) ? new Intl.NumberFormat('id-ID',{style:'currency',currency:currency||'IDR',maximumFractionDigits:0}).format(Number(value)) : '-';
                 const currency = pick(o.currency,bookings[0]?.pricing?.currency,'IDR');
                 const status = String(o.status||'').toUpperCase();
                 const statusLabel = status === 'CONFIRMED' ? 'TIKET TERKONFIRMASI' : status.replaceAll('_',' ');
-                const rows = segments.map((x,i) => {
-                    const from = pick(x.originCode,x.originIata,airportCode(x.origin),x.departure?.airportCode,'-');
-                    const to = pick(x.destinationCode,x.destinationIata,airportCode(x.destination),x.arrival?.airportCode,'-');
-                    const fromName = pick(x.originName,airportName(x.origin),'');
-                    const toName = pick(x.destinationName,airportName(x.destination),'');
-                    const airline = pick(x.airlineName,x.airline?.name,x.carrierName,x.carrier?.name,x.operatingCarrier?.name,'Maskapai');
-                    const flight = pick(x.flightNumber,x.flightNo,x.marketingFlightNumber,x.carrier?.flightNumber,x.flight?.number,'');
-                    const dep = pick(x.departureDateTime,x.departureAt,x.departure?.dateTime,x.departure?.datetime,x.departure?.at,x.departure?.time,x.departure,'');
-                    const arr = pick(x.arrivalDateTime,x.arrivalAt,x.arrival?.dateTime,x.arrival?.datetime,x.arrival?.at,x.arrival?.time,x.arrival,'');
+                const rows = uniqueSegments.map((x,i) => {
+                    const from = pick(x.originCode,x.origin?.code,x.originIata,airportCode(x.origin),x.departure?.airportCode,'-');
+                    const to = pick(x.destinationCode,x.destination?.code,x.destinationIata,airportCode(x.destination),x.arrival?.airportCode,'-');
+                    const fromName = pick(x.originName,x.origin?.name,airportName(x.origin),'');
+                    const toName = pick(x.destinationName,x.destination?.name,airportName(x.destination),'');
+                    const airline = pick(x.carrier?.marketingName,x.carrier?.operatingName,x.carrier?.name,x.airlineName,x.airline?.name,x.carrierName,x.operatingCarrier?.name,'Maskapai');
+                    const flight = pick(x.flight?.marketingNumber,x.flight?.marketingFlightNumber,x.flight?.number,x.flight?.operatingNumber,x.flightNumber,x.flightNo,x.marketingFlightNumber,x.carrier?.flightNumber,'');
+                    const dep = pick(x.departureTime,x.departureDateTime,x.departureAt,x.departure?.dateTime,x.departure?.datetime,x.departure?.at,x.departure?.time,x.departure,'');
+                    const arr = pick(x.arrivalTime,x.arrivalDateTime,x.arrivalAt,x.arrival?.dateTime,x.arrival?.datetime,x.arrival?.at,x.arrival?.time,x.arrival,'');
                     const cabin = pick(x.cabinClass,x.cabin,x.cabinName,x.fare?.cabin,'');
                     const baggage = pick(x.baggage,x.baggageAllowance,x.checkedBaggage,x.fare?.baggage,x.fare?.baggageAllowance,'');
                     const baggageText = typeof baggage === 'object' ? pick(baggage.description,baggage.text,baggage.quantity ? (baggage.quantity+' '+(baggage.unit||'bagasi')) : '',JSON.stringify(baggage)) : baggage;
