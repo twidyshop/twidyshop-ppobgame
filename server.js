@@ -2488,8 +2488,6 @@ app.post('/api/flights/prebook', async (req,res) => {
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Prebook penerbangan gagal.');
   const data=Array.isArray(response.data?.data)?response.data.data[0]:response.data?.data||{};
   if(!data.prebookId||!data.transactionId||!data.secretKey)throw new Error('Nuitee tidak mengembalikan sesi pembayaran lengkap.');
-  const servicesAttachable=data.servicesAttachable||data.booking?.servicesAttachable||{};
-  const serviceGroups=Array.isArray(servicesAttachable.groups)?servicesAttachable.groups:[];
   const amount=Number(data.price??data.booking?.journey?.pricing?.display?.total);
   const currency=String(data.currency||data.booking?.journey?.pricing?.display?.currency||'IDR').toUpperCase();
   if(!Number.isFinite(amount)||amount<=0)throw new Error('Harga final dari Nuitee tidak valid.');
@@ -2501,53 +2499,15 @@ app.post('/api/flights/prebook', async (req,res) => {
    passengers:cleanPassengers,journey:data.booking?.journey||null,
    baggage:req.body?.baggage??data.booking?.journey?.baggage??null,
    segmentFares:Array.isArray(req.body?.segmentFares)?req.body.segmentFares.slice(0,30):[],fare:req.body?.fare&&typeof req.body.fare==='object'?req.body.fare:null,
-   servicesAttachable:{groups:serviceGroups},selectedServices:[],createdAt:new Date().toISOString()
+   createdAt:new Date().toISOString()
   };
   orders.push(order);saveFlightOrders(orders);
-  return res.json({success:true,orderToken:token,amount,currency,servicesAttachable:{groups:serviceGroups},publicKey:cfg.environment==='production'?'live':'sandbox',secretKey:data.secretKey,
+  return res.json({success:true,orderToken:token,amount,currency,publicKey:cfg.environment==='production'?'live':'sandbox',secretKey:data.secretKey,
    returnUrl:'/?flight_payment=success&ref='+token+'&tid='+encodeURIComponent(data.transactionId)+'&pid='+encodeURIComponent(data.prebookId)});
  }catch(error){
   const upstream=error.response?.data||{},apiError=upstream.error||{},detail=apiError.description||apiError.message||upstream.description||upstream.message||error.message;const field=apiError.key||apiError.field||upstream.key||'';
   console.error('[Nuitee Flights Prebook]',error.response?.status||'',field,detail);
   return res.status(502).json({success:false,message:(field?field+': ':'')+String(detail||'Harga atau ketersediaan tiket berubah. Silakan cari ulang.').slice(0,300)});
- }
-});
-app.post('/api/flights/services',async(req,res)=>{
- const cfg=getNuiteeFlightsConfig(),token=String(req.body?.orderToken||'').toLowerCase();
- if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
- if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi prebook tidak valid.'});
- const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);
- if(index<0)return res.status(404).json({success:false,message:'Prebook tidak ditemukan.'});
- const order=orders[index];
- if(order.environment!==cfg.environment||order.status!=='PAYMENT_PENDING')return res.status(409).json({success:false,message:'Sesi tambahan layanan sudah tidak aktif.'});
- const selected=Array.isArray(req.body?.selectedServices)?req.body.selectedServices:[];
- if(selected.length>80)return res.status(400).json({success:false,message:'Terlalu banyak layanan dipilih.'});
- const groups=Array.isArray(order.servicesAttachable?.groups)?order.servicesAttachable.groups:[];
- const catalog=groups.flatMap(group=>(Array.isArray(group.services)?group.services:[]).map(service=>({group,service})));
- const clean=[],seen=new Set();
- for(const item of selected){
-  const id=String(item?.serviceId||''),passengerIndex=Number(item?.passengerIndex),quantity=Number(item?.quantity||1),match=catalog.find(x=>String(x.service?.serviceId||'')===id);
-  if(!match||!Number.isInteger(passengerIndex)||passengerIndex<0||passengerIndex>=order.passengers.length||!Number.isInteger(quantity)||quantity<1||quantity>20)return res.status(400).json({success:false,message:'Pilihan layanan tidak valid atau sudah tidak tersedia.'});
-  const key=id+':'+passengerIndex;if(seen.has(key))return res.status(400).json({success:false,message:'Pilihan layanan ganda.'});seen.add(key);
-  const max=Number(match.service?.metadata?.baggage?.maxQuantity||match.service?.maxQuantity||20);
-  if(quantity>max)return res.status(400).json({success:false,message:'Jumlah layanan melebihi batas yang tersedia.'});
-  clean.push({serviceId:id,passengerIndex,quantity,...(match.service.segmentKey?{segmentKey:String(match.service.segmentKey)}:{})});
- }
- try{
-  const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/prebooks/'+encodeURIComponent(order.prebookId)+'/services',{selectedServices:clean},nuiteeRequestConfig(cfg.apiKey,90000));
-  if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Penambahan layanan gagal.');
-  const root=response.data?.data??response.data??{},data=Array.isArray(root)?root[0]:root;
-  if(!data.transactionId||!data.secretKey)throw new Error('Nuitee tidak mengembalikan sesi pembayaran terbaru setelah memilih layanan.');
-  const amount=Number(data.price??data.sellingPriceToUser);
-  if(!Number.isFinite(amount)||amount<=0)throw new Error('Total pembayaran terbaru dari Nuitee tidak valid.');
-  order.transactionId=String(data.transactionId);order.amount=amount;order.currency=String(data.currency||order.currency||'IDR').toUpperCase();
-  order.selectedServices=clean;order.servicesAttachable=data.servicesAttachable||data.booking?.servicesAttachable||order.servicesAttachable;
-  order.servicesUpdatedAt=new Date().toISOString();orders[index]=order;saveFlightOrders(orders);
-  return res.json({success:true,amount:order.amount,currency:order.currency,transactionId:order.transactionId,secretKey:data.secretKey,publicKey:cfg.environment==='production'?'live':'sandbox'});
- }catch(error){
-  const upstream=error.response?.data||{},apiError=upstream.error||{},detail=apiError.description||apiError.message||upstream.message||error.message;
-  console.error('[Nuitee Flights Services]',error.response?.status||'',detail);
-  return res.status(502).json({success:false,message:String(detail||'Gagal memperbarui layanan tambahan.').slice(0,300)});
  }
 });
 app.post('/api/flights/complete',async(req,res)=>{
