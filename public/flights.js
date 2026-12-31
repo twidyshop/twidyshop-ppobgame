@@ -82,7 +82,7 @@ async function loadFlightLeg(direction){
  }catch(error){showMessage(error.message||'Pencarian penerbangan gagal.',true);}
  finally{$('flightSearchState').classList.add('hidden');if(button){button.disabled=false;button.innerHTML='<i class="fas fa-search mr-2"></i>Cari Penerbangan';}}
 }
-function selectFlightByKey(key,offerId){const journey=results.find(x=>fareKey(x)===key);const offer=journey?.offers?.find(x=>String(x.offerId)===String(offerId))||journey?.offers?.[0];if(!journey||!offer)return;selectedFares={[key]:String(offer.offerId)};selectedLegOffers[roundTripStep]={journey,offer,sessionId:flightSessionId,direction:roundTripStep};renderFlightResults();}
+function selectFlightByKey(key,offerId){const journey=results.find(x=>fareKey(x)===key);const offer=journey?.offers?.find(x=>String(x.offerId)===String(offerId))||journey?.offers?.[0];if(!journey||!offer)return;selectedFares={[key]:String(offer.offerId)};selectedLegOffers[roundTripStep]={journey,offer,sessionId:flightSessionId,direction:roundTripStep};renderFlightResults();const summary=$('flightFareSummary');if(summary&&!summary.classList.contains('hidden'))summary.scrollIntoView({behavior:'smooth',block:'center'});}
 window.renderFlightResults=()=>{const grid=$('flightResultsGrid');if(!grid)return;
 const airlines=[...new Set(results.map(airlineName))].sort(),prices=results.flatMap(j=>(j.offers||[]).map(o=>Number(o.price)||0)).filter(n=>n>0),highest=Math.max(0,...prices);
 if(!Number.isFinite(maxFlightPrice))maxFlightPrice=highest||10000000;
