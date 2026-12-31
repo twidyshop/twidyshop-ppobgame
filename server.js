@@ -2324,16 +2324,25 @@ app.post('/api/flights/search',async(req,res)=>{
    }
   }
   const journeyKey=j=>(Array.isArray(j?.segments)?j.segments:[]).map(s=>[s?.carrier?.marketingCode||s?.carrier?.operatingCode||'',s?.flight?.marketingNumber||'',s?.departureTime||'',s?.arrivalTime||'',s?.originCode||'',s?.destinationCode||''].join(':')).join('|');
-  const adultPrices=new Map();
+  const fareKey=o=>String(o?.fare?.brand||o?.fare?.name||o?.fare?.family||o?.fare?.fareFamily||o?.fare?.cabin||'');
+  const adultPrices=new Map(),adultJourneyOfferCounts=new Map();
   for(const group of(Array.isArray(adultResponse.data?.data)?adultResponse.data.data:[]))for(const journey of(Array.isArray(group?.journeys)?group.journeys:[])){
-   const key=journeyKey(journey),price=Math.min(...(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>Number(o?.pricing?.display?.total||0)).filter(n=>Number.isFinite(n)&&n>0));
-   if(key&&Number.isFinite(price)&&price>0)adultPrices.set(key,Math.min(adultPrices.get(key)||Infinity,price));
+   const key=journeyKey(journey),adultOffers=(Array.isArray(journey?.offers)?journey.offers:[]).filter(o=>Number(o?.pricing?.display?.total)>0);
+   adultJourneyOfferCounts.set(key,adultOffers.length);
+   for(const offer of adultOffers){
+    const fare=fareKey(offer),price=Number(offer?.pricing?.display?.total);
+    if(key&&fare&&Number.isFinite(price)&&price>0)adultPrices.set(key+'::'+fare,Math.min(adultPrices.get(key+'::'+fare)||Infinity,price));
+    else if(key&&adultOffers.length===1&&Number.isFinite(price)&&price>0)adultPrices.set(key+'::__single__',price);
+   }
   }
   const groups=Array.isArray(response.data?.data)?response.data.data:[],data=[];
   for(const group of groups)for(const journey of(Array.isArray(group?.journeys)?group.journeys:[])){
    const segments=Array.isArray(journey?.segments)?journey.segments:[];
-   const adultPrice=adultPrices.get(journeyKey(journey))||(adults===1&&children===0&&infants===0?null:null);
-   const offers=(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>({offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),adultPrice:adultPrice||null,currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage??null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,segmentFares:o?.segmentFares||[],terms:o?.terms||null,expiration:o?.expiration||null})).filter(o=>o.offerId&&Number.isFinite(o.price)&&o.price>0);
+   const key=journeyKey(journey);
+   const offers=(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>{
+    const fare=fareKey(o),adultPrice=adultPrices.get(key+'::'+fare)??(adultJourneyOfferCounts.get(key)===1?adultPrices.get(key+'::__single__'):null);
+    return {offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),adultPrice:adultPrice||null,currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage??null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,segmentFares:o?.segmentFares||[],terms:o?.terms||null,expiration:o?.expiration||null};
+   }).filter(o=>o.offerId&&Number.isFinite(o.price)&&o.price>0);
    if(segments.length&&offers.length)data.push({segments,offers,totalDuration:journey.totalDuration||null});
   }
   data.sort((a,b)=>Math.min(...a.offers.map(x=>x.price))-Math.min(...b.offers.map(x=>x.price)));
