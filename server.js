@@ -2375,13 +2375,35 @@ app.post('/api/flights/search',async(req,res)=>{
     else if(key&&adultOffers.length===1&&Number.isFinite(price)&&price>0)adultPrices.set(key+'::__single__',price);
    }
   }
+  // Independent one-way searches provide per-leg display prices; retain round-trip offer prices for payment.
+  const oneWayPriceMaps=[];
+  if(legs.length===2){
+   for(const leg of legs){
+    try{
+     const oneWay=await axios.post(NUITEE_SEARCH_BASE+'/flights/rates',{legs:[{origin:leg.origin,destination:leg.destination,date:leg.date}],adults:1,children:0,infants:0,cabinClass,currency,country:'ID'},nuiteeRequestConfig(cfg.apiKey,60000));
+     const priceMap=new Map(),counts=new Map();
+     for(const group of(Array.isArray(oneWay.data?.data)?oneWay.data.data:[]))for(const j of(Array.isArray(group?.journeys)?group.journeys:[])){
+      const jk=journeyKey(j),offers=(Array.isArray(j?.offers)?j.offers:[]).filter(x=>Number(x?.pricing?.display?.total)>0);counts.set(jk,offers.length);
+      for(const x of offers){const fk=fareKey(x),p=Number(x?.pricing?.display?.total);if(jk&&fk&&Number.isFinite(p)&&p>0)priceMap.set(jk+'::'+fk,Math.min(priceMap.get(jk+'::'+fk)||Infinity,p));else if(jk&&offers.length===1&&p>0)priceMap.set(jk+'::__single__',p);}
+     }
+     oneWayPriceMaps.push({direction:leg.direction==='INBOUND'?'back':'go',priceMap,counts});
+    }catch(e){console.warn('[Nuitee Flights One-way Display Price]',leg.origin,leg.destination,e.response?.status||'',e.message);}
+   }
+  }
+  const segmentKey=segments=>(segments||[]).map(s=>[s?.carrier?.marketingCode||s?.carrier?.operatingCode||'',s?.flight?.marketingNumber||'',s?.departureTime||'',s?.arrivalTime||'',s?.originCode||'',s?.destinationCode||''].join(':')).join('|');
   const groups=Array.isArray(response.data?.data)?response.data.data:[],data=[];
   for(const group of groups)for(const journey of(Array.isArray(group?.journeys)?group.journeys:[])){
    const segments=Array.isArray(journey?.segments)?journey.segments:[];
    const key=journeyKey(journey);
    const offers=(Array.isArray(journey?.offers)?journey.offers:[]).map(o=>{
-    const fare=fareKey(o),adultPrice=adultPrices.get(key+'::'+fare)??(adultJourneyOfferCounts.get(key)===1?adultPrices.get(key+'::__single__'):null);
-    return {offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),adultPrice:adultPrice||null,currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage??null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,segmentFares:o?.segmentFares||[],terms:o?.terms||null,expiration:o?.expiration||null};
+    const fare=fareKey(o),adultPrice=adultPrices.get(key+'::'+fare)??(adultJourneyOfferCounts.get(key)===1?adultPrices.get(key+'::__single__'):null),displayPrices={};
+    for(const leg of legs){
+     const direction=leg.direction==='INBOUND'?'back':'go',marked=segments.filter(seg=>String(seg?.direction||'').toUpperCase()===(direction==='go'?'OUTBOUND':'INBOUND'));
+     const routeSegments=marked.length?marked:segments.filter(seg=>String(seg?.originCode||'').toUpperCase()===(direction==='go'?leg.origin:leg.destination)&&String(seg?.destinationCode||'').toUpperCase()===(direction==='go'?leg.destination:leg.origin));
+     const source=oneWayPriceMaps.find(x=>x.direction===direction);
+     if(source&&routeSegments.length){const rk=segmentKey(routeSegments),p=source.priceMap.get(rk+'::'+fare)??(source.counts.get(rk)===1?source.priceMap.get(rk+'::__single__'):null);if(Number.isFinite(p)&&p>0)displayPrices[direction]=p;}
+    }
+    return {offerId:String(o?.offerId||''),price:Number(o?.pricing?.display?.total||0),adultPrice:adultPrice||null,displayPrices,currency:String(o?.pricing?.display?.currency||currency),baggage:o?.baggage??null,seats:o?.seats??o?.fare?.seatsRemaining??null,fare:o?.fare||null,segmentFares:o?.segmentFares||[],terms:o?.terms||null,expiration:o?.expiration||null};
    }).filter(o=>o.offerId&&Number.isFinite(o.price)&&o.price>0);
    if(segments.length&&offers.length)data.push({segments,offers,totalDuration:journey.totalDuration||null});
   }
