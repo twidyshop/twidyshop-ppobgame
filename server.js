@@ -2450,10 +2450,11 @@ const flightPublicOrder = order => {
   journey: order.booking?.journey || order.journey || null,
   bookingId: order.booking?.bookingId || null, bookingRef: order.booking?.bookingRef || null,
   airlineLocators: Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators : [],
+  ticketData: order.booking?.ticketData || null,
   bookings: bookings.map((booking,index)=>({
    leg: index===0?'go':index===1?'back':'other', bookingId:booking.bookingId||null,
    bookingRef:booking.bookingRef||null, status:String(booking.status||booking.bookingStatus||'').toUpperCase(),
-   journey:booking.journey||null, airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[]
+   journey:booking.journey||null, airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[], ticketData:booking.ticketData||null
   })),
   message: order.publicMessage || null
  };
@@ -2544,9 +2545,9 @@ app.get('/api/flights/order/:token', async (req,res)=>{
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan tidak ditemukan.'});
  const order=orders[index],cfg=getNuiteeFlightsConfig();
  const trackedBookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
- if(cfg&&order.environment===cfg.environment&&trackedBookings.length&&trackedBookings.some(booking=>!['CONFIRMED','CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(booking.status||'').toUpperCase()))){
+ if(cfg&&order.environment===cfg.environment&&trackedBookings.length&&trackedBookings.some(booking=>!['CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(booking.status||'').toUpperCase())&&(!['CONFIRMED'].includes(String(booking.status||'').toUpperCase())||!booking.ticketData))){
   for(let i=0;i<trackedBookings.length;i++){
-   const current=trackedBookings[i];if(!current.bookingId||['CONFIRMED','CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(current.status||'').toUpperCase()))continue;
+   const current=trackedBookings[i];if(!current.bookingId||['CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(current.status||'').toUpperCase())||(String(current.status||'').toUpperCase()==='CONFIRMED'&&current.ticketData))continue;
    try{
     const latest=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(current.bookingId),nuiteeRequestConfig(cfg.apiKey,20000));
     const payload=latest.data?.data??latest.data??{},result=Array.isArray(payload)?payload[0]:payload,booking=result?.booking||result;
