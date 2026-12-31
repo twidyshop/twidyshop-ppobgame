@@ -25,11 +25,12 @@ const collectConditions=(value,out=[],depth=0)=>{if(value==null||depth>5||out.le
 const ticketConditions=value=>{const lines=collectConditions(value);if(!lines.length)return '<p class="text-[11px] text-slate-400">Ketentuan refund dan perubahan mengikuti aturan maskapai.</p>';return '<ul class="space-y-1 text-[11px] text-slate-200">'+lines.map(x=>'<li>• '+esc(x)+'</li>').join('')+'</ul>';};
 const baggageText=value=>{
  if(!value)return 'Detail bagasi belum tersedia sebelum verifikasi';
+ const unique=items=>[...new Set(items.map(x=>String(x||'').trim()).filter(Boolean))].join(' · ');
  if(typeof value==='string')return conditionText(value);
- if(Array.isArray(value))return value.map(baggageText).filter(Boolean).join(' · ');
+ if(Array.isArray(value))return unique(value.map(baggageText));
  if(typeof value==='object'){
   const included=Array.isArray(value.included)?value.included:[];
-  if(included.length)return included.map(b=>{const kind=String(b.bagType||'').toLowerCase()==='checked'?'Bagasi tercatat':String(b.bagType||'').toLowerCase()==='cabin'?'Bagasi kabin':'Bagasi';const pieces=Number(b.pieces||1),weight=b.weightKg??b.weight??null,free=Number(b.pricing?.display?.amount)===0;return kind+' '+pieces+'×'+(weight!=null?weight+' kg':'jatah tersedia')+(free?' (termasuk)':'');}).join(' · ');
+  if(included.length)return unique(included.map(b=>{const kind=String(b.bagType||'').toLowerCase()==='checked'?'Bagasi tercatat':String(b.bagType||'').toLowerCase()==='cabin'?'Bagasi kabin':'Bagasi';const pieces=Number(b.pieces||1),weight=b.weightKg??b.weight??null,free=Number(b.pricing?.display?.amount)===0;return kind+' '+pieces+'×'+(weight!=null?weight+' kg':'jatah tersedia')+(free?' (termasuk)':'');}));
   const kg=value.weightKg??value.weight??value.kg??value.allowance;if(kg!=null)return String(kg)+' kg bagasi';
   if(value.hasCheckedBag===false&&value.hasCarryOnBag===false)return 'Tidak ada bagasi termasuk';
   if(value.hasCheckedBag===true||value.hasCarryOnBag===true)return (value.hasCheckedBag?'Bagasi tercatat tersedia':'')+(value.hasCheckedBag&&value.hasCarryOnBag?' · ':'')+(value.hasCarryOnBag?'Bagasi kabin tersedia':'');
