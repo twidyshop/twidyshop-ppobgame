@@ -2577,7 +2577,7 @@
                 const pax = passengers.map((p,i) => {
                     const name = pick([p.firstName,p.lastName].filter(Boolean).join(' '),[p.givenName,p.surname].filter(Boolean).join(' '),p.name,'Penumpang '+(i+1));
                     const type = Number(p.passengerType)===0||Number(p.passengerType)===1?'Dewasa':Number(p.passengerType)===2?'Anak':Number(p.passengerType)===3?'Bayi':pick(p.passengerType,'Penumpang');
-                    return '<div class="row"><div><strong>'+esc(name)+'</strong><div class="muted" style="font-size:11px;margin-top:4px">'+esc(type)+' · '+esc(p.gender||'-')+' · '+esc(p.nationality||'-')+'</div><div class="muted" style="font-size:11px;margin-top:4px"></div></div>;
+                    return '<div class="row"><div><strong>'+esc(name)+'</strong><div class="muted" style="font-size:11px;margin-top:4px">'+esc(type)+'</div></div></div>';
                 }).join('');
                 const bookingHtml = bookings.map((b,i) => {
                     const pnr = list(b.airlineLocators).map(x=>pick(x.airlinePnr,x.pnr,x.locator,x.reference,'')).filter(Boolean).join(', ')||'-';
