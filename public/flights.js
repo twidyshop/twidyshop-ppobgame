@@ -226,7 +226,7 @@ $('flightResultsGrid')?.addEventListener('click',async e=>{
    const response=await fetch('/api/flights/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId,sessionId:flightSessionId})});
    const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.message||'Verifikasi tiket gagal.');
    const j=payload.journey||{},price=Number(j.pricing?.display?.total??j.pricing?.total??0),currency=String(j.pricing?.display?.currency||'IDR');
-   verifiedOffers[offerId]={price,currency,baggage:j.baggage||null,journey:j,changes:payload.changes||null};renderFlightResults();
+   verifiedOffers[offerId]={price,currency,baggage:j.baggage||null,journey:j,bookingRequirements:j.bookingRequirements||null,changes:payload.changes||null};renderFlightResults();
   }catch(err){verify.disabled=false;verify.textContent=original;showMessage(err.message||'Tidak dapat memverifikasi tiket. Silakan cari ulang.',true);}
   return;
  }
