@@ -2420,7 +2420,7 @@ const readFlightOrders = () => {
 const saveFlightOrders = data => fs.writeFileSync(flightOrdersFile, JSON.stringify(data.slice(-3000), null, 2));
 const flightBookingInFlight = new Set();
 const flightPublicOrder = order => ({
- orderId: order.orderId, status: order.status, paymentStatus: order.paymentStatus,
+ orderToken: order.token, orderId: order.orderId, status: order.status, paymentStatus: order.paymentStatus,
  amount: order.amount, currency: order.currency, createdAt: order.createdAt,
  contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email } : null,
  journey: order.booking?.journey || order.journey || null,
