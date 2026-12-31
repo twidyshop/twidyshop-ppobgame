@@ -2455,7 +2455,7 @@ const flightPublicOrder = order => {
   bookings: bookings.map((booking,index)=>({
    leg: index===0?'go':index===1?'back':'other', bookingId:booking.bookingId||null,
    bookingRef:booking.bookingRef||null, status:String(booking.status||booking.bookingStatus||'').toUpperCase(),
-   journey:booking.journey||null, airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[], ticketData:booking.ticketData||null
+   journey:booking.journey||null, passengers:Array.isArray(booking.passengers)?booking.passengers:[], pricing:booking.pricing||null, bookedServices:Array.isArray(booking.bookedServices)?booking.bookedServices:[], airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[], ticketData:booking.ticketData||null
   })),
   message: order.publicMessage || null
  };
