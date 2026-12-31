@@ -1215,7 +1215,19 @@ app.post('/api/transactions/otp/request', async (req, res) => {
             hotel_order: true,
             invoice_email_sent_at: order.invoiceEmailSentAt || null
         }));
-        const matches = [...digitalMatches, ...hotelMatches];
+        const flightMatches = readFlightOrders().filter(order =>
+            String(order.contact?.email || '').trim().toLowerCase() === email
+        ).map(order => ({
+            order_id: order.orderId, customer_email: email,
+            target_id: [order.journey?.segments?.[0]?.originCode, order.journey?.segments?.slice(-1)[0]?.destinationCode].filter(Boolean).join(' → ') || 'Penerbangan',
+            product_name: 'Pesawat - ' + ([order.journey?.segments?.[0]?.originCode, order.journey?.segments?.slice(-1)[0]?.destinationCode].filter(Boolean).join(' → ') || 'Tiket Pesawat'),
+            amount: Number(order.amount || 0),
+            status: String(order.status || '').toUpperCase() === 'CONFIRMED' ? 'SUKSES' : ['FAILED','REJECTED'].includes(String(order.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
+            payment_status: order.paymentStatus || 'PENDING',
+            sn: 'Booking ID: ' + String(order.booking?.bookingId || '-') + '\\nBooking reference: ' + String(order.booking?.bookingRef || '-') + '\\nPNR: ' + (Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators.map(x => x.airlinePnr).filter(Boolean).join(', ') : '-') + '\\nStatus: ' + String(order.status || 'DIPROSES'),
+            created_at: order.createdAt, flight_order: true
+        }));
+        const matches = [...digitalMatches, ...hotelMatches, ...flightMatches];
         if (matches.length) {
             const code = String(crypto.randomInt(100000, 1000000));
             store.challenges[emailKey] = {
@@ -1308,12 +1320,24 @@ app.post('/api/transactions/otp/verify', (req, res) => {
                 hotel_order: true,
                 invoice_email_sent_at: order.invoiceEmailSentAt || null
             }));
-        const matches = [...digitalMatches, ...hotelMatches]
+        const flightMatches = readFlightOrders()
+            .filter(order => String(order.contact?.email || '').trim().toLowerCase() === email)
+            .map(order => ({
+                order_id: order.orderId, customer_email: email,
+                target_id: [order.journey?.segments?.[0]?.originCode, order.journey?.segments?.slice(-1)[0]?.destinationCode].filter(Boolean).join(' → ') || 'Penerbangan',
+                product_name: 'Pesawat - ' + ([order.journey?.segments?.[0]?.originCode, order.journey?.segments?.slice(-1)[0]?.destinationCode].filter(Boolean).join(' → ') || 'Tiket Pesawat'),
+                amount: Number(order.amount || 0),
+                status: String(order.status || '').toUpperCase() === 'CONFIRMED' ? 'SUKSES' : ['FAILED','REJECTED'].includes(String(order.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
+                payment_status: order.paymentStatus || 'PENDING',
+                sn: 'Booking ID: ' + String(order.booking?.bookingId || '-') + '\\nBooking reference: ' + String(order.booking?.bookingRef || '-') + '\\nPNR: ' + (Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators.map(x => x.airlinePnr).filter(Boolean).join(', ') : '-') + '\\nStatus: ' + String(order.status || 'DIPROSES'),
+                created_at: order.createdAt, flight_order: true
+            }));
+        const matches = [...digitalMatches, ...hotelMatches, ...flightMatches]
             .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
             .slice(0, 20);
         return res.status(200).json(publicOtpTransactions(matches).map((item, index) => {
             const source = matches[index];
-            return { ...item, customer_email: source.customer_email || email, hotel_order: Boolean(source.hotel_order), payment_status: source.payment_status || null };
+            return { ...item, customer_email: source.customer_email || email, hotel_order: Boolean(source.hotel_order), flight_order: Boolean(source.flight_order), payment_status: source.payment_status || null };
         }));
     } catch (error) {
         console.error('[Transaction OTP] Verify error:', error.message);
@@ -1420,6 +1444,22 @@ app.get('/api/transactions', async (req, res) => {
             return res.status(403).json({ message: 'Untuk keamanan, verifikasi email diperlukan. Jika menggunakan nomor HP, silakan hubungi CS.' });
         }
 
+        if (requestedOrderId && /^FL-[A-F0-9]{10}$/i.test(requestedOrderId)) {
+            const flightOrder = readFlightOrders().find(item => String(item.orderId || '').toUpperCase() === requestedOrderId.toUpperCase());
+            if (!flightOrder) return res.status(404).json({ message: 'Transaksi pesawat tidak ditemukan.' });
+            const journey = flightOrder.booking?.journey || flightOrder.journey || {};
+            const segments = Array.isArray(journey.segments) ? journey.segments : [];
+            const route = [segments[0]?.originCode, segments.slice(-1)[0]?.destinationCode].filter(Boolean).join(' → ') || 'Penerbangan';
+            const locators = Array.isArray(flightOrder.booking?.airlineLocators) ? flightOrder.booking.airlineLocators.map(x => x.airlinePnr).filter(Boolean).join(', ') : '';
+            return res.status(200).json([{
+                order_id: flightOrder.orderId, customer_email: flightOrder.contact?.email || '',
+                target_id: route, product_name: 'Pesawat - ' + route, amount: Number(flightOrder.amount || 0),
+                status: String(flightOrder.status || '').toUpperCase() === 'CONFIRMED' ? 'SUKSES' : ['FAILED','REJECTED'].includes(String(flightOrder.status || '').toUpperCase()) ? 'GAGAL' : 'DIPROSES',
+                payment_status: flightOrder.paymentStatus || 'PENDING',
+                sn: 'Booking ID: ' + String(flightOrder.booking?.bookingId || '-') + '\\nBooking reference: ' + String(flightOrder.booking?.bookingRef || '-') + '\\nPNR: ' + (locators || '-') + '\\nStatus: ' + String(flightOrder.status || 'DIPROSES'),
+                created_at: flightOrder.createdAt, flight_order: true
+            }]);
+        }
         if (requestedOrderId && /^HT-[A-F0-9]{10}$/i.test(requestedOrderId)) {
             const hotelOrder = readHotelOrders().find(item => hotelPublicOrderId(item) === requestedOrderId.toUpperCase());
             if (!hotelOrder) return res.status(404).json({ message: 'Transaksi hotel tidak ditemukan.' });
