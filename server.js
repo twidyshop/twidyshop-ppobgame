@@ -2624,7 +2624,8 @@ app.get('/api/flights/ticket-info/:token', async (req,res)=>{
     result.cancellationQuoteError={httpStatus:quoteError.response?.status||null,message:String(quoteError.response?.data?.error?.message||quoteError.response?.data?.message||quoteError.message||'Quote tidak tersedia').slice(0,250)};
    }
    const actualTicketNumbers=(result.cancellationQuotes||[]).flatMap(q=>q.tickets||[]).map(t=>t.ticketNumber).filter(Boolean);
-   result.verifiedTicketNumbers=actualTicketNumbers.filter(number=>String(number).trim()&&String(number).trim()!==String(details.airlineLocators[0]?.airlinePnr||'').trim());
+   const knownPnrs=[...details.airlineLocators.map(x=>x.airlinePnr),...details.airlineBookings.flatMap(x=>[x.airlinePnr,x.pnr]),...(result.cancellationQuotes||[]).map(x=>x.pnr)].filter(Boolean).map(x=>String(x).trim().toUpperCase());
+   result.verifiedTicketNumbers=actualTicketNumbers.filter(number=>String(number).trim()&&!knownPnrs.includes(String(number).trim().toUpperCase()));
   }catch(error){
    const detail=error.response?.data?.error?.message||error.response?.data?.message||error.message;
    result.httpStatus=error.response?.status||null;
