@@ -2571,6 +2571,45 @@ app.get('/api/flights/order/:token', async (req,res)=>{
 });
 
 
+app.get('/api/flights/ticket-info/:token', async (req,res)=>{
+ const token=String(req.params.token||'').toLowerCase();
+ if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
+ const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);
+ if(index<0)return res.status(404).json({success:false,message:'Pesanan pesawat tidak ditemukan.'});
+ const order=orders[index],cfg=getNuiteeFlightsConfig();
+ if(!cfg||order.environment!==cfg.environment)return res.status(503).json({success:false,message:'Konfigurasi Nuitee untuk environment pesanan tidak tersedia.'});
+ if(String(order.status||'').toUpperCase()!=='CONFIRMED')return res.status(409).json({success:false,message:'Booking belum berstatus CONFIRMED.'});
+ const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
+ if(!bookings.length)return res.status(404).json({success:false,message:'Booking ID Nuitee belum tersedia.'});
+ const results=[];
+ for(const booking of bookings){
+  const bookingId=String(booking.bookingId||'').trim();
+  if(!bookingId)continue;
+  try{
+   // GET quote is read-only: it previews cancellation and never cancels the booking.
+   const response=await axios.get(NUITEE_SEARCH_BASE+'/flights/bookings/'+encodeURIComponent(bookingId)+'/cancellations',nuiteeRequestConfig(cfg.apiKey,30000));
+   const payload=response.data?.data??response.data??{};
+   const quotes=Array.isArray(payload)?payload:[payload];
+   const tickets=quotes.flatMap(q=>Array.isArray(q?.tickets)?q.tickets:[]);
+   results.push({bookingId,success:true,quotes:quotes.map(q=>({
+    pnr:q.pnr||null,confidence:q.confidence||null,timestamp:q.timestamp||null,
+    tickets:(Array.isArray(q.tickets)?q.tickets:[]).map(t=>({
+     ticketNumber:t.ticketNumber||null,status:t.status||null,
+     isRefundable:t.isRefundable??null,isVoidable:t.isVoidable??null
+    }))
+   }))});
+   const saved=bookings.find(x=>String(x.bookingId)===bookingId);
+   if(saved)saved.ticketLookup={checkedAt:new Date().toISOString(),quotes:quotes.map(q=>({pnr:q.pnr||null,confidence:q.confidence||null,tickets:(Array.isArray(q.tickets)?q.tickets:[]).map(t=>({ticketNumber:t.ticketNumber||null,status:t.status||null,isRefundable:t.isRefundable??null,isVoidable:t.isVoidable??null}))}))};
+  }catch(error){
+   const detail=error.response?.data?.error?.message||error.response?.data?.message||error.message;
+   results.push({bookingId,success:false,httpStatus:error.response?.status||null,message:String(detail||'Nuitee ticket lookup gagal').slice(0,300)});
+  }
+ }
+ order.bookings=bookings;order.booking=bookings[0]||order.booking;orders[index]=order;saveFlightOrders(orders);
+ const found=results.some(r=>r.success&&r.quotes.some(q=>q.tickets.some(t=>t.ticketNumber)));
+ return res.json({success:true,found,results,message:found?'Nomor tiket ditemukan dari data provider.':'Quote berhasil diperiksa, tetapi provider belum mengirim nomor tiket pada respons ini.'});
+});
+
 app.get('/api/flights/invoice/:token', async (req,res)=>{
  const token=String(req.params.token||'').toLowerCase();
  if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
