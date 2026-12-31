@@ -2527,7 +2527,7 @@ async function sendFlightConfirmationEmail(order, orders, index) {
  const key=process.env.RESEND_API_KEY;
  const email=String(order?.contact?.email||'').trim().toLowerCase();
  const token=String(order?.token||'');
- if(!key||!email||!token||order.flightEmailSentAt||!/^[-^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
+ if(!key||!email||!token||order.flightEmailSentAt||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
  if(String(order.status||'').toUpperCase()!=='CONFIRMED')return false;
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
  if(!bookings.length)return false;
