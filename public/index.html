@@ -2459,9 +2459,9 @@
             }
         }
 
-        async function showFlightOrderDetails(token) {
+        async function showFlightOrderDetails(token, openCurrent = false) {
             const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-            const win = window.open('', '_blank');
+            const win = window.open('', openCurrent ? '_self' : '_blank');
             if (!win) { alert('Izinkan pop-up untuk membuka detail tiket.'); return; }
             win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detail Tiket · TwidyShop</title><style>
                 :root{color-scheme:dark;--bg:#080f20;--panel:#111d34;--line:#263653;--muted:#9aabc5;--blue:#60a5fa;--text:#f8fafc}
