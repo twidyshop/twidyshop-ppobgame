@@ -2485,10 +2485,22 @@
                 @media print{ :root{color-scheme:light}body{background:#fff;color:#172033}.shell{width:100%;padding:0}.hero,.card,.segment{background:#fff;color:#172033;border:1px solid #cbd5e1;box-shadow:none}.muted,.sub,.eyebrow,.meta small,.airport small,.times small,.row span,.notice,footer{color:#475569}.notice{background:#f8fafc;border-color:#cbd5e1}.actions{display:none}.pill{background:#dcfce7;color:#166534}.flightno{color:#1d4ed8}}
             </style></head><body><main class="shell"><div class="muted">Memuat detail tiket...</div></main></body></html>`);
             try {
-                const res = await fetch('/api/flights/order/' + encodeURIComponent(token), {cache:'no-store'});
-                const data = await res.json();
-                if (!res.ok || !data.success || !data.order) throw new Error(data.message || 'Detail tiket tidak ditemukan.');
-                const o = data.order;
+                const orderTokens = String(token).split(',').map(value=>value.trim()).filter(value=>/^[a-f0-9]{48}$/i.test(value));
+                if (!orderTokens.length) throw new Error('Referensi tiket tidak valid.');
+                const loaded = await Promise.all(orderTokens.map(async value => {
+                    const response = await fetch('/api/flights/order/' + encodeURIComponent(value), {cache:'no-store'});
+                    const payload = await response.json();
+                    if (!response.ok || !payload.success || !payload.order) throw new Error(payload.message || 'Detail tiket tidak ditemukan.');
+                    return payload.order;
+                }));
+                const o = loaded.length === 1 ? loaded[0] : {
+                    ...loaded[0],
+                    orderId: loaded.map(value=>value.orderId).filter(Boolean).join(' + '),
+                    amount: loaded.reduce((sum,value)=>sum+Number(value.amount||0),0),
+                    bookings: loaded.flatMap(value=>Array.isArray(value.bookings)&&value.bookings.length?value.bookings:(value.booking?[value.booking]:[])),
+                    journey: {segments: loaded.flatMap(value=>Array.isArray(value.journey?.segments)?value.journey.segments:[])},
+                    passengers: [...new Map(loaded.flatMap(value=>Array.isArray(value.passengers)?value.passengers:[]).map(p=>[String(p.firstName||'')+'|'+String(p.lastName||'')+'|'+String(p.birthday||''),p])).values()]
+                };
                 const bookings = Array.isArray(o.bookings) && o.bookings.length ? o.bookings : [o];
                 const pick = (...values) => values.find(v => v !== undefined && v !== null && v !== '');
                 const list = value => Array.isArray(value) ? value : [];
@@ -3242,7 +3254,7 @@
         initApp();
     </script>
     <script src="/hotels.js?v=9" defer></script>
-    <script src="/flights.js?v=27" defer></script>
+    <script src="/flights.js?v=28" defer></script>
     <script src="/admin-enhancements.js?v=2" defer></script>
 </body>
 </html>
