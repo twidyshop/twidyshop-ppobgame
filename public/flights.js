@@ -86,12 +86,68 @@ return '<article class="rounded-2xl border border-slate-700 bg-[#111c2d] p-4 md:
 grid.innerHTML=cards||'<div class="rounded-xl border border-slate-700 p-5 text-center text-xs text-slate-400">Tidak ada penerbangan yang sesuai filter. Coba ubah atau reset filter.</div>';
 if(context?.trip==='roundtrip'){$('flightRoundTripSteps').classList.remove('hidden');$('flightRoundTripSteps').innerHTML='<div class="flex flex-wrap items-center gap-2"><span class="rounded-full bg-sky-300/15 px-3 py-2 text-sky-100">1. Pilih Pergi</span><span class="text-slate-500">→</span><span class="rounded-full bg-slate-700 px-3 py-2">2. Pilih Pulang</span><span class="text-slate-500">→</span><span class="rounded-full bg-slate-700 px-3 py-2">3. Ringkasan</span></div><p class="mt-2 text-[10px] font-normal text-slate-400">Pencarian pulang-pergi mengikuti itinerary dan tarif yang dikembalikan provider.</p>';}else $('flightRoundTripSteps').classList.add('hidden');
 const selected=Object.entries(selectedFares).map(([k,id])=>{const j=results.find(x=>fareKey(x)===k);return j?.offers?.find(o=>String(o.offerId)===id);}).filter(Boolean);
-const sum=selected.reduce((n,o)=>n+Number(o.price||0),0);
-const summary=$('flightFareSummary');if(selected.length){summary.classList.remove('hidden');summary.innerHTML='<h4 class="text-sm font-extrabold text-white">Ringkasan tarif terpilih</h4><p class="mt-1 text-[10px] text-slate-400">'+selected.length+' pilihan tarif · '+paxTotal()+' penumpang · total indikatif</p><div class="mt-2 text-xl font-black text-sky-200">'+money(sum,'IDR')+'</div><p class="mt-1 text-[10px] text-amber-300">Estimasi awal, bukan harga final. Total final dikonfirmasi provider saat checkout.</p>';}else summary.classList.add('hidden');
+const summary=$('flightFareSummary');
+if(selected.length){
+ const offer=selected[0],verified=verifiedOffers[offer.offerId];
+ summary.classList.remove('hidden');
+ summary.innerHTML='<h4 class="text-sm font-extrabold text-white">Ringkasan tarif terpilih</h4><p class="mt-1 text-[10px] text-slate-400">'+selected.length+' pilihan tarif · '+paxTotal()+' penumpang</p><div class="mt-2 text-xl font-black text-sky-200">'+money(offer.price,offer.currency)+'</div>'+(context?.trip==='roundtrip'?'<p class="mt-2 text-[10px] text-amber-200">Penerbangan pulang-pergi perlu dipilih dan dibooking sebagai dua tiket terpisah. Pilih penerbangan satu arah untuk melanjutkan checkout saat ini.</p>':verified?'<button type="button" id="flightBookingDetails" class="mt-4 w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Isi data penumpang & lanjut pembayaran</button>':'<p class="mt-2 text-[10px] text-amber-200">Verifikasi harga dan bagasi terlebih dahulu sebelum checkout.</p>');
+}else summary.classList.add('hidden');
 };
 $('flightFilters')?.addEventListener('click',e=>{const b=e.target.closest('button[data-filter]');if(!b)return;const type=b.dataset.filter,v=b.dataset.value;if(type==='stop')activeStop=v;if(type==='time')activeTime=v;if(type==='airline'){activeAirlines.has(v)?activeAirlines.delete(v):activeAirlines.add(v);}renderFlightResults();});
 $('flightFilters')?.addEventListener('change',e=>{if(e.target.id==='flightMaxPrice'){maxFlightPrice=Number(e.target.value);renderFlightResults();}});
 $('flightResetFilters')?.addEventListener('click',()=>{activeStop='all';activeTime='all';activeAirlines.clear();maxFlightPrice=Math.max(0,...results.flatMap(j=>(j.offers||[]).map(o=>Number(o.price)||0)));renderFlightResults();});
+
+async function loadFlightPaymentSdk(){
+ if(window.LiteAPIPayment)return;
+ await new Promise((resolve,reject)=>{
+  const existing=document.querySelector('script[data-nuitee-payment-sdk]');
+  if(existing){existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return;}
+  const script=document.createElement('script');script.src='https://payment-wrapper.liteapi.travel/dist/liteAPIPayment.js?v=a1';script.async=true;script.dataset.nuiteePaymentSdk='true';script.onload=resolve;script.onerror=()=>reject(new Error('Payment SDK Nuitee gagal dimuat.'));document.head.appendChild(script);
+ });
+ if(!window.LiteAPIPayment)throw new Error('Payment SDK Nuitee tidak tersedia.');
+}
+function showFlightPassengerForm(){
+ if(context?.trip==='roundtrip')return alert('Untuk menjaga tiket pergi dan pulang tetap terpisah, checkout pulang-pergi belum dibuka sebelum alur dua booking selesai disiapkan.');
+ const chosen=Object.entries(selectedFares).map(([k,id])=>{const j=results.find(x=>fareKey(x)===k);return j?.offers?.find(o=>String(o.offerId)===id);}).filter(Boolean)[0];
+ if(!chosen||!verifiedOffers[chosen.offerId])return alert('Pilih dan verifikasi satu tarif terlebih dahulu.');
+ const modal=document.createElement('div');modal.id='flightPassengerModal';modal.className='fixed inset-0 z-[170] overflow-y-auto bg-black/85 px-3 py-6';
+ let paxHtml='';
+ const types=[...Array(context.adults).fill(0),...Array(context.children).fill(1),...Array(context.infants).fill(2)];
+ types.forEach((type,i)=>{
+  paxHtml+='<div class="rounded-xl border border-slate-700 bg-[#0b1424] p-3"><p class="mb-2 text-xs font-bold text-sky-200">Penumpang '+(i+1)+' · '+(['Dewasa','Anak','Bayi'][type])+'</p><input type="hidden" name="p'+i+'_type" value="'+type+'"><div class="grid grid-cols-2 gap-2"><label class="text-[10px] text-slate-400">Nama depan<input name="p'+i+'_first" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="text-[10px] text-slate-400">Nama belakang<input name="p'+i+'_last" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="text-[10px] text-slate-400">Tanggal lahir<input name="p'+i+'_birth" type="date" required class="mt-1 w-full min-w-0 rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="text-[10px] text-slate-400">Jenis kelamin<select name="p'+i+'_gender" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"><option value="">Pilih</option><option value="M">Laki-laki</option><option value="F">Perempuan</option></select></label><label class="text-[10px] text-slate-400">Kewarganegaraan<input name="p'+i+'_nation" value="ID" maxlength="2" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs uppercase text-white"></label><label class="text-[10px] text-slate-400">Jenis dokumen<select name="p'+i+'_doctype" class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"><option value="passport">Paspor</option><option value="id_card">KTP</option></select></label><label class="col-span-2 text-[10px] text-slate-400">Nomor dokumen<input name="p'+i+'_doc" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="text-[10px] text-slate-400">Negara penerbit<input name="p'+i+'_issue" value="ID" maxlength="2" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs uppercase text-white"></label><label class="text-[10px] text-slate-400">Berlaku sampai<input name="p'+i+'_expiry" type="date" required class="mt-1 w-full min-w-0 rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label></div></div>';
+ });
+ modal.innerHTML='<div class="mx-auto my-4 w-full max-w-2xl rounded-2xl border border-slate-600 bg-[#101827] p-4 md:p-6"><div class="flex items-center justify-between"><h3 class="text-lg font-extrabold text-white">Data penumpang</h3><button type="button" id="flightPassengerClose" class="rounded-lg border border-slate-600 px-3 py-2 text-slate-300">Tutup</button></div><p class="mt-1 text-xs text-slate-400">Isi data persis seperti dokumen perjalanan.</p><form id="flightPassengerForm" class="mt-4 space-y-3"><div class="rounded-xl border border-slate-700 bg-[#0b1424] p-3"><p class="mb-2 text-xs font-bold text-sky-200">Kontak pemesan</p><div class="grid grid-cols-2 gap-2"><label class="text-[10px] text-slate-400">Nama depan<input name="firstName" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="text-[10px] text-slate-400">Nama belakang<input name="lastName" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="col-span-2 text-[10px] text-slate-400">Email<input name="email" type="email" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="text-[10px] text-slate-400">Kode negara<input name="phoneCode" value="62" required class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label><label class="text-[10px] text-slate-400">Nomor HP<input name="phone" required inputmode="numeric" class="mt-1 w-full rounded-lg border border-slate-600 bg-[#111e32] p-2 text-xs text-white"></label></div></div>'+paxHtml+'<button type="submit" class="w-full rounded-xl bg-sky-300 px-4 py-3 text-xs font-extrabold text-slate-950">Lanjut ke pembayaran Nuitee</button></form></div>';
+ document.body.appendChild(modal);$('flightPassengerClose').onclick=()=>modal.remove();
+ $('flightPassengerForm').onsubmit=async event=>{
+  event.preventDefault();const form=event.currentTarget;if(!form.reportValidity())return;
+  const fd=new FormData(form),passengers=[];
+  types.forEach((type,i)=>passengers.push({passengerType:type,firstName:fd.get('p'+i+'_first').trim(),lastName:fd.get('p'+i+'_last').trim(),birthday:fd.get('p'+i+'_birth'),gender:fd.get('p'+i+'_gender'),nationality:String(fd.get('p'+i+'_nation')).toUpperCase(),documentType:fd.get('p'+i+'_doctype'),documentNumber:fd.get('p'+i+'_doc').trim(),documentIssueCountry:String(fd.get('p'+i+'_issue')).toUpperCase(),documentExpiry:fd.get('p'+i+'_expiry')}));
+  const contact={firstName:fd.get('firstName').trim(),lastName:fd.get('lastName').trim(),email:fd.get('email').trim(),phoneCountryCode:String(fd.get('phoneCode')).replace(/\D/g,''),phoneNumber:String(fd.get('phone')).replace(/\D/g,'')};
+  const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Menyiapkan pembayaran...';
+  try{
+   const response=await fetch('/api/flights/prebook',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offerId:chosen.offerId,sessionId:flightSessionId,contact,passengers})});
+   const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'Prebook gagal.');
+   modal.remove();
+   let payment=document.createElement('div');payment.id='flightPaymentModal';payment.className='fixed inset-0 z-[180] flex items-center justify-center overflow-y-auto bg-black/85 p-3';
+   payment.innerHTML='<div class="w-full max-w-xl rounded-2xl border border-slate-600 bg-[#101827] p-5"><p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Pembayaran aman</p><h3 class="mt-1 text-lg font-extrabold text-white">Selesaikan pembayaran tiket</h3><div class="my-4 rounded-xl border border-slate-700 bg-[#0b1424] p-3"><div class="flex justify-between gap-3 text-xs"><span class="text-slate-400">Total final Nuitee</span><strong class="text-lg text-sky-200">'+money(data.amount,data.currency)+'</strong></div></div><div id="flightPaymentElement" class="min-h-[180px] rounded-xl bg-white p-3 text-slate-900"></div><p class="mt-3 text-center text-[10px] text-slate-400">Payment SDK resmi Nuitee.</p></div>';
+   document.body.appendChild(payment);$('flightPaymentElement').innerHTML='<p class="py-10 text-center text-sm text-slate-500">Menyiapkan pembayaran aman...</p>';
+   await loadFlightPaymentSdk();$('flightPaymentElement').innerHTML='';
+   new window.LiteAPIPayment({publicKey:data.publicKey,secretKey:data.secretKey,returnUrl:location.origin+data.returnUrl,targetElement:'#flightPaymentElement',appearance:{theme:'flat'},options:{business:{name:'TwidyShop Flight'}}}).handlePayment();
+  }catch(error){button.disabled=false;button.textContent='Lanjut ke pembayaran Nuitee';alert(error.message||'Tidak dapat menyiapkan pembayaran.');}
+ };
+}
+async function handleFlightPaymentReturn(){
+ const params=new URLSearchParams(location.search);if(params.get('flight_payment')!=='success')return;
+ const token=params.get('ref')||'',transactionId=params.get('tid')||'',prebookId=params.get('pid')||'';
+ history.replaceState({},'',location.pathname);
+ const page=document.createElement('main');page.style.cssText='position:fixed;inset:0;z-index:260;overflow-y:auto;background:#080d18;color:white;padding:24px;display:flex;align-items:center;justify-content:center;text-align:center';page.innerHTML='<div><i class="fas fa-circle-notch fa-spin text-4xl text-sky-300"></i><h1 class="mt-4 text-xl font-black">Memverifikasi pembayaran tiket...</h1><p class="mt-2 text-sm text-slate-400">Mohon tunggu.</p></div>';document.body.appendChild(page);
+ try{
+  const response=await fetch('/api/flights/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderToken:token,transactionId,prebookId})}),data=await response.json();
+  if(!response.ok&&!data.order)throw new Error(data.message||'Konfirmasi booking belum berhasil.');
+  const o=data.order||{};page.innerHTML='<div class="mx-auto max-w-lg"><i class="fas fa-circle-check text-5xl text-emerald-300"></i><h1 class="mt-4 text-2xl font-black">'+(o.status==='CONFIRMED'?'Tiket berhasil dikonfirmasi':'Pembayaran diterima')+'</h1><div class="mt-4 rounded-xl border border-slate-700 bg-[#111c2d] p-4 text-left text-sm"><p>Order ID: '+esc(o.orderId||'-')+'</p><p class="mt-2">Booking ID: '+esc(o.bookingId||'-')+'</p><p class="mt-2">Booking reference: '+esc(o.bookingRef||'-')+'</p>'+((o.airlineLocators||[]).map(x=>'<p class="mt-2 text-emerald-200">PNR: '+esc(x.airlinePnr||'-')+'</p>').join(''))+'</div><p class="mt-3 text-xs text-slate-400">'+esc(o.message||'Status booking dapat diperiksa kembali melalui bantuan TwidyShop.')+'</p><button onclick="location.href=location.pathname" class="mt-6 w-full rounded-xl bg-sky-300 px-5 py-3 text-sm font-extrabold text-slate-950">Kembali ke TwidyShop</button></div>';
+ }catch(error){page.innerHTML='<div><i class="fas fa-circle-exclamation text-4xl text-amber-300"></i><h1 class="mt-4 text-xl font-black">Booking sedang diverifikasi</h1><p class="mt-2 text-sm text-slate-400">'+esc(error.message||'Status booking belum dapat dipastikan.')+'</p><button onclick="location.href=location.pathname" class="mt-6 rounded-xl bg-sky-300 px-5 py-3 text-sm font-bold text-slate-950">Kembali</button></div>';}
+}
+
 $('flightResultsGrid')?.addEventListener('click',async e=>{
  const verify=e.target.closest('button[data-verify-offer]');
  if(verify){
@@ -105,9 +161,11 @@ $('flightResultsGrid')?.addEventListener('click',async e=>{
   }catch(err){verify.disabled=false;verify.textContent=original;showMessage(err.message||'Tidak dapat memverifikasi tiket. Silakan cari ulang.',true);}
   return;
  }
+ if(e.target.closest('#flightBookingDetails')){showFlightPassengerForm();return;}
  const b=e.target.closest('button[data-fare-key]');if(!b)return;selectedFares[b.dataset.fareKey]=b.dataset.offerId;renderFlightResults();
 });
 $('flightSwapAirports')?.addEventListener('click',()=>{const a=$('flightOrigin'),b=$('flightDestination'),v=a.value;a.value=b.value;b.value=v;$('flightOriginSuggestions').classList.add('hidden');$('flightDestinationSuggestions').classList.add('hidden');});
 
 setupAirportAutocomplete('flightOrigin','flightOriginSuggestions');setupAirportAutocomplete('flightDestination','flightDestinationSuggestions');$('flightSearchForm')?.addEventListener('submit',searchFlights);['flightDepartDate','flightReturnDate'].forEach(id=>{const input=$(id);input?.addEventListener('change',initializeFlightDates);input?.addEventListener('focus',initializeFlightDates);input?.addEventListener('blur',initializeFlightDates);});initializeFlightDates();
+if(new URLSearchParams(location.search).get('flight_payment')==='success')handleFlightPaymentReturn();
 })();
