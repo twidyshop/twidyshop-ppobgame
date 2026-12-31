@@ -312,5 +312,5 @@ $('flightSwapAirports')?.addEventListener('click',()=>{const a=$('flightOrigin')
 setupAirportAutocomplete('flightOrigin','flightOriginSuggestions');setupAirportAutocomplete('flightDestination','flightDestinationSuggestions');$('flightSearchForm')?.addEventListener('submit',searchFlights);['flightDepartDate','flightReturnDate'].forEach(id=>{const input=$(id);input?.addEventListener('change',initializeFlightDates);input?.addEventListener('focus',initializeFlightDates);input?.addEventListener('blur',initializeFlightDates);});initializeFlightDates();
 const flightPageParams=new URLSearchParams(location.search);
 if(flightPageParams.get('flight_payment')==='success')handleFlightPaymentReturn();
-else if(flightPageParams.get('flight_order')&&typeof window.showFlightOrderDetails==='function')window.showFlightOrderDetails(flightPageParams.get('flight_order'),true);
+else if(flightPageParams.get('flight_order')&&typeof window.showFlightOrderDetails==='function'&&!window.__twidyFlightOrderOpening)window.showFlightOrderDetails(flightPageParams.get('flight_order'),true);
 })();
