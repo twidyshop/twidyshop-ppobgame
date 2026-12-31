@@ -2494,7 +2494,7 @@ app.post('/api/flights/complete',async(req,res)=>{
   order.booking=booking;order.paymentStatus='PAID';order.paymentConfirmedAt=new Date().toISOString();
   const status=String(booking.status||booking.bookingStatus||'').toUpperCase();
   if(status==='CONFIRMED'&&booking.bookingId){order.status='CONFIRMED';order.publicMessage='Tiket berhasil dikonfirmasi oleh Nuitee.';}
-  else {order.status=status==='PENDING'||status==='PENDING_CONFIRMATION'?'PENDING_CONFIRMATION':'BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran diterima. Status tiket masih menunggu konfirmasi Nuitee.';}
+  else {order.status=status==='CREATED'||status==='PENDING'||status==='PENDING_CONFIRMATION'?'PENDING_CONFIRMATION':'BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran diterima. Status tiket masih menunggu konfirmasi Nuitee.';}
   order.completedAt=new Date().toISOString();orders[index]=order;saveFlightOrders(orders);
   return res.status(order.status==='CONFIRMED'?200:202).json({success:order.status==='CONFIRMED',order:flightPublicOrder(order)});
  }catch(error){
