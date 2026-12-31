@@ -2523,6 +2523,36 @@ app.post('/api/flights/prebook', async (req,res) => {
   return res.status(502).json({success:false,message:(field?field+': ':'')+String(detail||'Harga atau ketersediaan tiket berubah. Silakan cari ulang.').slice(0,300)});
  }
 });
+async function sendFlightConfirmationEmail(order, orders, index) {
+ const key=process.env.RESEND_API_KEY;
+ const email=String(order?.contact?.email||'').trim().toLowerCase();
+ const token=String(order?.token||'');
+ if(!key||!email||!token||order.flightEmailSentAt||!/^[-^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
+ if(String(order.status||'').toUpperCase()!=='CONFIRMED')return false;
+ const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
+ if(!bookings.length)return false;
+ const pnr=[...new Set(bookings.flatMap(b=>(Array.isArray(b.airlineLocators)?b.airlineLocators:[]).map(x=>x.airlinePnr||x.pnr).filter(Boolean)))];
+ const ticketNumbers=[...new Set(bookings.flatMap(b=>{
+  const d=b.ticketData||{};
+  return [d.ticketNumber,d.ticketNo,d.number,d.documentNumber].filter(Boolean);
+ }).map(String).filter(n=>!pnr.some(p=>String(p).trim().toUpperCase()===n.trim().toUpperCase())))];
+ const escape=v=>String(v??'-').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const segments=bookings.flatMap(b=>Array.isArray(b.journey?.segments)?b.journey.segments:[]);
+ const itinerary=segments.map(x=>{
+  const from=x.originCode||x.origin?.code||x.originIata||'-',to=x.destinationCode||x.destination?.code||x.destinationIata||'-';
+  const dep=x.departureTime||x.departureDateTime||x.departure?.dateTime||'';
+  const airline=x.carrier?.marketingName||x.carrier?.name||x.airlineName||'Maskapai';
+  const flight=x.flight?.marketingNumber||x.flight?.number||x.flightNumber||'';
+  return '<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+escape(airline+' '+flight)+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+escape(from+' → '+to)+'</td><td style="padding:8px;border-bottom:1px solid #e5e7eb">'+escape(dep||'Lihat detail tiket')+'</td></tr>';
+ }).join('');
+ const url='https://twidyshop.my.id/?flight_order='+encodeURIComponent(token);
+ const html='<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#172033;line-height:1.6"><div style="background:#0b1730;color:#fff;padding:22px;border-radius:14px 14px 0 0"><b style="font-size:20px;letter-spacing:2px">TWIDYSHOP</b><div style="color:#bfdbfe">Konfirmasi pemesanan penerbangan</div></div><div style="border:1px solid #e5e7eb;padding:22px;border-radius:0 0 14px 14px"><h2 style="margin-top:0">Pemesanan Anda terkonfirmasi</h2><p>Pembayaran telah diterima dan Nuitee mengonfirmasi booking penerbangan Anda.</p><p><b>Order ID:</b> '+escape(order.orderId)+'<br><b>Booking reference:</b> '+escape(bookings.map(b=>b.bookingRef).filter(Boolean).join(', ')||'-')+'<br><b>PNR maskapai:</b> '+escape(pnr.join(', ')||'-')+'</p>'+(ticketNumbers.length?'<p><b>Nomor e-ticket:</b> '+escape(ticketNumbers.join(', '))+'</p>':'<p style="background:#fff7ed;padding:12px;border-radius:8px">Nomor e-ticket resmi belum tersedia pada data Nuitee. PNR di atas adalah kode booking, bukan nomor e-ticket. Silakan buka detail pemesanan untuk memeriksa pembaruan.</p>')+(itinerary?'<h3>Jadwal penerbangan</h3><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th align="left">Maskapai</th><th align="left">Rute</th><th align="left">Berangkat</th></tr>'+itinerary+'</table>':'')+'<p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 20px;border-radius:9px;font-weight:bold">Buka e-ticket & detail perjalanan</a></p><p style="font-size:12px;color:#64748b">Simpan email ini. Tautan di atas membuka detail booking TwidyShop Anda.</p></div></div>';
+ try{
+  await axios.post('https://api.resend.com/emails',{from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Tiket penerbangan terkonfirmasi - '+String(order.orderId||''),html},{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-flight-'+token},timeout:20000});
+  order.flightEmailSentAt=new Date().toISOString();orders[index]=order;saveFlightOrders(orders);return true;
+ }catch(error){console.error('[Resend Flight Email]',order.orderId,error.response?.data||error.message);return false;}
+}
+
 app.post('/api/flights/complete',async(req,res)=>{
  const cfg=getNuiteeFlightsConfig();if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
  const token=String(req.body?.orderToken||'').toLowerCase(),transactionId=String(req.body?.transactionId||''),prebookId=String(req.body?.prebookId||'');
@@ -2550,6 +2580,7 @@ app.post('/api/flights/complete',async(req,res)=>{
   else if(statuses.some(status=>['CREATED','PENDING','PENDING_CONFIRMATION'].includes(status))){order.status='PENDING_CONFIRMATION';order.publicMessage='Pembayaran diterima. Sebagian atau seluruh tiket masih menunggu konfirmasi maskapai.';}
   else {order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran diterima. Status satu atau lebih tiket perlu diperiksa di Nuitee.';}
   order.completedAt=new Date().toISOString();orders[index]=order;saveFlightOrders(orders);
+  if(order.status==='CONFIRMED')await sendFlightConfirmationEmail(order,orders,index);
   return res.status(order.status==='CONFIRMED'?200:202).json({success:order.status==='CONFIRMED',order:flightPublicOrder(order)});
  }catch(error){
   const detail=error.response?.data?.error?.message||error.response?.data?.message||error.response?.data?.error?.description;
@@ -2580,6 +2611,7 @@ app.get('/api/flights/order/:token', async (req,res)=>{
   else if(statuses.some(status=>status==='CANCELLED'||status==='CANCELLED_WITH_CHARGES')){order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Status salah satu tiket berubah menjadi pembatalan. Periksa detail setiap tiket.';}
   orders[index]=order;saveFlightOrders(orders);
  }
+ if(String(order.status||'').toUpperCase()==='CONFIRMED'&&!order.flightEmailSentAt)await sendFlightConfirmationEmail(order,orders,index);
  return res.json({success:true,order:flightPublicOrder(order)});
 });
 
