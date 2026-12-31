@@ -233,6 +233,7 @@ async function handleFlightPaymentReturn(){
   const queue=JSON.parse(sessionStorage.getItem('twidyFlightQueue')||'[]');queue.shift();sessionStorage.setItem('twidyFlightQueue',JSON.stringify(queue));
   if(queue.length){const passengers=JSON.parse(sessionStorage.getItem('twidyFlightPassengers')||'{}');page.innerHTML='<div><i class="fas fa-check-circle text-4xl text-emerald-300"></i><h1 class="mt-4 text-xl font-black">Pembayaran tiket '+done.length+' diterima</h1><p class="mt-2 text-sm text-slate-400">Menyiapkan pembayaran tiket berikutnya.</p></div>';await startNextFlightPayment(queue[0],passengers);page.remove();return;}
   for(let attempt=0;attempt<2;attempt++){let pending=false;for(let i=0;i<done.length;i++){const o=done[i],tickets=Array.isArray(o.bookings)&&o.bookings.length?o.bookings:(o.bookingId?[{bookingId:o.bookingId,status:o.status,bookingRef:o.bookingRef,airlineLocators:o.airlineLocators,ticketData:o.ticketData}]:[]);if(o.orderToken&&tickets.some(ticket=>ticket.bookingId&&['PENDING_CONFIRMATION','CREATED','BOOKING_CHECK_REQUIRED','PENDING'].includes(String(ticket.status||o.status||'').toUpperCase()))){pending=true;try{const check=await fetch('/api/flights/order/'+encodeURIComponent(o.orderToken));if(check.ok){const latest=await check.json();if(latest.order)done[i]=latest.order;}}catch(_){}}}if(!pending||done.every(o=>o.status==='CONFIRMED'||o.status==='CANCELLED'||o.status==='CANCELLED_WITH_CHARGES'))break;await new Promise(resolve=>setTimeout(resolve,5000));}
+  if(done.length===1&&done[0]?.status==='CONFIRMED'&&done[0]?.orderToken){location.href='/?flight_order='+encodeURIComponent(done[0].orderToken);return;}
   const renderFlightDone=()=>{
    const rows=done.flatMap((o,orderIndex)=>{
     const tickets=Array.isArray(o.bookings)&&o.bookings.length?o.bookings:(o.bookingId?[{bookingId:o.bookingId,bookingRef:o.bookingRef,status:o.status,airlineLocators:o.airlineLocators}]:[]);
@@ -308,5 +309,7 @@ $('flightResultsGrid')?.addEventListener('click',async e=>{
 $('flightSwapAirports')?.addEventListener('click',()=>{const a=$('flightOrigin'),b=$('flightDestination'),v=a.value;a.value=b.value;b.value=v;$('flightOriginSuggestions').classList.add('hidden');$('flightDestinationSuggestions').classList.add('hidden');});
 
 setupAirportAutocomplete('flightOrigin','flightOriginSuggestions');setupAirportAutocomplete('flightDestination','flightDestinationSuggestions');$('flightSearchForm')?.addEventListener('submit',searchFlights);['flightDepartDate','flightReturnDate'].forEach(id=>{const input=$(id);input?.addEventListener('change',initializeFlightDates);input?.addEventListener('focus',initializeFlightDates);input?.addEventListener('blur',initializeFlightDates);});initializeFlightDates();
-if(new URLSearchParams(location.search).get('flight_payment')==='success')handleFlightPaymentReturn();
+const flightPageParams=new URLSearchParams(location.search);
+if(flightPageParams.get('flight_payment')==='success')handleFlightPaymentReturn();
+else if(flightPageParams.get('flight_order')&&typeof window.showFlightOrderDetails==='function')window.showFlightOrderDetails(flightPageParams.get('flight_order'),true);
 })();
