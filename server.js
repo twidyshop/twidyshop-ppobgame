@@ -2483,7 +2483,19 @@ app.post('/api/flights/prebook', async (req,res) => {
   return res.status(400).json({success:false,message:'Periksa data kontak dan seluruh data penumpang. Tanggal lahir, jenis kelamin, kewarganegaraan, serta dokumen perjalanan wajib lengkap.'});
  }
  try{
-  const providerPassengers=cleanPassengers.map(p=>{const out={...p};delete out.nik;return out;});
+  const providerPassengers=cleanPassengers.map(p=>{
+   const out={...p};delete out.nik;
+   // Domestic WNI: use the already-collected NIK as the KTP document.
+   // KTP has lifetime validity; Nuitee's provider validation requires an expiry date,
+   // so use a far-future technical date only when no explicit document expiry exists.
+   if(p.nationality==='ID'&&/^\\d{16}$/.test(p.nik)&&!p.documentNumber){
+    out.documentType='id_card';
+    out.documentNumber=p.nik;
+    out.documentIssueCountry='ID';
+    out.documentExpiry='2099-12-31';
+   }
+   return out;
+  });
   const body={offerId,usePaymentSdk:true,contact:{firstName,lastName,email,phoneCountryCode,phoneNumber},passengers:providerPassengers,...(sessionId?{sessionId}:{})};
   const response=await axios.post(NUITEE_SEARCH_BASE+'/flights/prebooks',body,nuiteeRequestConfig(cfg.apiKey,90000));
   if(response.data?.error)throw new Error(response.data.error.message||response.data.error.description||'Prebook penerbangan gagal.');
