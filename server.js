@@ -2598,7 +2598,7 @@ app.get('/api/flights/ticket-info/:token', async (req,res)=>{
     status:record.status||null,
     paymentStatus:record.paymentStatus||null,
     bookingRef:record.bookingRef||null,
-    ticketData:{confirmationId:ticketData.confirmationId||null,ticketedAt:ticketData.ticketedAt||null},
+    ticketData:{...ticketData},recordFieldNames:Object.keys(record),orderReferenceKeys:Object.keys(record.order?.reference||{}),
     airlineLocators:airlineLocators.map(x=>({airlineCode:x.airlineCode||null,airlinePnr:x.airlinePnr||null})),
     airlineBookings:airlineBookings.map(x=>({airlineCode:x.airlineCode||null,airlineName:x.airlineName||null,airlinePnr:x.airlinePnr||null,pnr:x.pnr||null})),
     ticketLimitTime:record.ticketLimitTime||null,
