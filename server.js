@@ -2598,7 +2598,7 @@ function createFlightTicketPdf(order){
    txt(52,y+24,15,String(from),true);txt(242,y+27,11,'---->');txt(330,y+24,15,String(to),true);
    txt(52,y+43,7,String(fromName).slice(0,42));txt(330,y+43,7,String(toName).slice(0,42));
    txt(52,y+58,7,'BERANGKAT  '+date(dep(s)).slice(0,27));txt(330,y+58,7,'TIBA  '+date(arr(s)).slice(0,27));
-   y+=86;
+   y+=84;
   });
   if(!unique.length){box(34,y,527,80);txt(50,y+20,11,'Rincian segmen belum tersedia dari data booking Nuitee.',true);y+=94;}
   const paxRows=Math.ceil(pax.length/2),paxBoxH=Math.max(76,38+paxRows*14),paxTop=Math.min(y,Math.max(169,676-paxBoxH));
