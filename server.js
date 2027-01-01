@@ -2602,9 +2602,10 @@ function createFlightTicketPdf(order){
    y+=154;
   });
   if(!unique.length){box(34,y,527,80);txt(50,y+20,11,'Rincian segmen belum tersedia dari data booking Nuitee.',true);y+=94;}
-  box(34,Math.min(y,620),527,96,'0.94 0.97 1');txt(50,Math.min(y,620)+13,12,'DATA PENUMPANG',true,'0.05 0.27 0.58');
-  pax.slice(0,4).forEach((p,i)=>txt(50,Math.min(y,620)+37+i*15,10,(i+1)+'. '+passengerName(p)+'  ('+(Number(p.passengerType)===2?'Anak':Number(p.passengerType)===3?'Bayi':'Dewasa')+')'));
-  const fy=Math.min(y,620)+105;txt(34,fy,11,'FASILITAS PENERBANGAN',true,'0.05 0.27 0.58');
+  const paxRows=Math.ceil(pax.length/2),paxBoxH=Math.max(76,38+paxRows*14),paxTop=Math.min(y,Math.max(169,676-paxBoxH));
+  box(34,paxTop,527,paxBoxH,'0.94 0.97 1');txt(50,paxTop+13,12,'DATA PENUMPANG ('+pax.length+')',true,'0.05 0.27 0.58');
+  pax.forEach((p,i)=>{const col=i<paxRows?0:1,row=i<paxRows?i:i-paxRows;const kind=Number(p.passengerType)===1?'Anak':Number(p.passengerType)===2?'Bayi':'Dewasa';txt(col===0?50:310,paxTop+32+row*14,9,(i+1)+'. '+passengerName(p).slice(0,31)+' ('+kind+')');});
+  const fy=paxTop+paxBoxH+12;txt(34,fy,11,'FASILITAS PENERBANGAN',true,'0.05 0.27 0.58');
   let facility=unique.map(s=>baggageText(get(s.baggage,s.baggageAllowance,s.checkedBaggage,s.fare?.baggage,s.fare?.baggageAllowance,order.baggage))).filter(x=>x&&x!=='-');
   const services=bookings.flatMap(b=>Array.isArray(b.bookedServices)?b.bookedServices:[]).map(x=>get(x.name,x.description,x.serviceName,x.type)).filter(x=>x&&x!=='-');
   const facilities=[...new Set([...facility,...services])];
