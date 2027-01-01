@@ -828,8 +828,10 @@ function detectHaybiProduct(product) {
     const haybiText = (sku + ' ' + name + ' ' + brandInfo).toUpperCase();
     const emoneyMatch = HAYBI_EMONEY_BRANDS.find(item => item.pattern.test(haybiText));
     if (emoneyMatch) return { sku, name, brand: emoneyMatch.brand, productType: 'emoney' };
-    // Token listrik prabayar Haybi; produk CEKPLN adalah inquiry internal, bukan produk jual.
-    if (/(^|[^A-Z])PLN([^A-Z]|$)/.test(haybiText) && !isInternalInquiryProduct(product)) {
+    // Hanya token PLN prabayar. Produk pascabayar/tagihan tidak boleh masuk katalog token.
+    if (!isPlnPostpaidProduct(product) && /(^|[^A-Z])PLN([^A-Z]|$)/.test(haybiText) &&
+        !isInternalInquiryProduct(product) &&
+        (/TOKEN|PRABAYAR|PREPAID/.test(haybiText) || /PLN/.test(haybiText))) {
         return { sku, name, brand: 'PLN', productType: 'pln' };
     }
     const gameMatch = HAYBI_GAME_BRANDS.find(item => item.pattern.test(haybiText));
@@ -975,8 +977,17 @@ function isInternalInquiryProduct(product) {
         /^CEKNAMA.*PLN/.test(name) || /^PLN.*CEKNAMA/.test(name);
 }
 
+function isPlnPostpaidProduct(product) {
+    const descriptor = [
+        product?.brand, product?.product_name, product?.nama_produk, product?.name,
+        product?.buyer_sku_code, product?.kode_produk, product?.kategori, product?.category,
+        product?.product_type, product?.tipe, product?.jenis, product?.description, product?.deskripsi
+    ].filter(Boolean).join(' ').toUpperCase().replace(/[^A-Z0-9]+/g, ' ');
+    return /\bPASCABAYAR\b|\bPASCA BAYAR\b|\bPOSTPAID\b|\bTAGIHAN LISTRIK\b|\bBAYAR TAGIHAN PLN\b|\bPLN TAGIHAN\b|\bCEK TAGIHAN PLN\b/.test(descriptor);
+}
+
 function isPlnTokenProduct(product) {
-    if (isInternalInquiryProduct(product)) return false;
+    if (isInternalInquiryProduct(product) || isPlnPostpaidProduct(product)) return false;
     const descriptor = [product?.brand, product?.product_name, product?.nama_produk,
         product?.name, product?.buyer_sku_code, product?.kode_produk].filter(Boolean).join(' ').toUpperCase();
     return /(^|[^A-Z])PLN([^A-Z]|$)/.test(descriptor) || /TOKEN[\s_-]*LISTRIK/.test(descriptor);
