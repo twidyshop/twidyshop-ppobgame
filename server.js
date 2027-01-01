@@ -2694,6 +2694,44 @@ app.get('/api/flights/order/:token', flightRateLimit('order-status',30,60*1000),
  const token=String(req.params.token||'').toLowerCase();if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan tidak ditemukan.'});
  const order=orders[index],cfg=getNuiteeFlightsConfig();
+ // Recover an interrupted booking with the same prebookId. Nuitee documents
+ // POST /flights/bookings as idempotent for a given prebookId.
+ if(cfg&&order.environment===cfg.environment&&['BOOKING_REQUESTED','BOOKING_CHECK_REQUIRED'].includes(String(order.status||'').toUpperCase())&&!flightBookingInFlight.has(token)){
+  const lastAttempt=Date.parse(order.lastBookingRecoveryAttemptAt||'');
+  const attempts=Number(order.bookingRecoveryAttempts||0);
+  if((!Number.isFinite(lastAttempt)||Date.now()-lastAttempt>=60*1000)&&attempts<30){
+   flightBookingInFlight.add(token);
+   order.lastBookingRecoveryAttemptAt=new Date().toISOString();
+   order.bookingRecoveryAttempts=attempts+1;
+   orders[index]=order;saveFlightOrders(orders);
+   try{
+    const recovery=await axios.post(NUITEE_SEARCH_BASE+'/flights/bookings',{
+     prebookId:order.prebookId,payment:{method:'TRANSACTION_ID',transactionId:order.transactionId},clientReference:order.orderId
+    },nuiteeRequestConfig(cfg.apiKey,90000));
+    if(recovery.data?.error)throw new Error(recovery.data.error.message||recovery.data.error.description||'Konfirmasi booking masih diproses.');
+    const payload=recovery.data?.data??recovery.data??{};
+    const items=Array.isArray(payload)?payload:Array.isArray(payload.bookings)?payload.bookings:Array.isArray(payload.tickets)?payload.tickets:[payload];
+    const recovered=items.flatMap(item=>Array.isArray(item?.booking)?item.booking:[item?.booking||item]).filter(item=>item&&item.bookingId);
+    if(!recovered.length)throw new Error('Nuitee belum mengembalikan Booking ID.');
+    order.bookings=recovered;order.booking=recovered[0];order.paymentStatus='PAID';order.paymentConfirmedAt=order.paymentConfirmedAt||new Date().toISOString();
+    const states=recovered.map(item=>String(item.status||item.bookingStatus||'').toUpperCase());
+    if(states.every(state=>state==='CONFIRMED')){order.status='CONFIRMED';order.publicMessage='Seluruh tiket berhasil dikonfirmasi oleh Nuitee.';}
+    else if(states.some(state=>['CREATED','PENDING','PENDING_CONFIRMATION'].includes(state))){order.status='PENDING_CONFIRMATION';order.publicMessage='Pembayaran diterima. Tiket masih menunggu konfirmasi maskapai.';}
+    else{order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Nuitee mengembalikan booking yang perlu diperiksa.';}
+    order.completedAt=new Date().toISOString();order.bookingError=null;
+   }catch(recoveryError){
+    const detail=recoveryError.response?.data?.error?.message||recoveryError.response?.data?.message||recoveryError.message;
+    order.status='BOOKING_CHECK_REQUIRED';
+    if(order.paymentStatus!=='PAID')order.paymentStatus='VERIFY_REQUIRED';
+    order.publicMessage='Status pembayaran atau booking masih diverifikasi oleh Nuitee. Jangan lakukan pembayaran ulang.';
+    order.bookingError=String(detail||'Status belum tersedia').slice(0,500);
+    console.warn('[Nuitee Flights Recovery]',order.orderId,recoveryError.response?.status||'',detail||recoveryError.message);
+   }finally{
+    flightBookingInFlight.delete(token);
+    orders[index]=order;saveFlightOrders(orders);
+   }
+  }
+ }
  const trackedBookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
  if(cfg&&order.environment===cfg.environment&&trackedBookings.length&&trackedBookings.some(booking=>!['CANCELLED','CANCELLED_WITH_CHARGES','FAILED'].includes(String(booking.status||'').toUpperCase())&&(!['CONFIRMED'].includes(String(booking.status||'').toUpperCase())||!booking.ticketData||!Array.isArray(booking.journey?.segments)||!booking.journey.segments.length))){
   for(let i=0;i<trackedBookings.length;i++){
