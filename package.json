@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check public/flights.js",
+    "check": "node --check server.js && node --check lib/flight-pdf.js && node --check public/flights.js",
     "test": "node --test && npm run check"
   },
   "dependencies": {
