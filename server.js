@@ -2624,28 +2624,35 @@ function createFlightTicketPdf(order){
   txt(34,108,9,'ORDER ID',false,'0.36 0.43 0.54');txt(34,124,13,orderId,true);txt(225,108,9,'BOOKING REFERENCE',false,'0.36 0.43 0.54');txt(225,124,12,bookingRef,true);txt(445,108,9,'PNR MASKAPAI',false,'0.36 0.43 0.54');txt(445,124,12,pnrs.join(', ')||'-',true);
   line(34,151,527);
   let y=169;
+  const segmentRows=Math.ceil(unique.length/2);
+  const segmentCardH=58,segmentGap=6;
   unique.forEach((s,i)=>{
+   const col=i%2,row=Math.floor(i/2),x=34+col*267,cy=y+row*(segmentCardH+segmentGap);
    const from=get(s.originCode,s.origin?.code,s.originIata,code(s.origin)),to=get(s.destinationCode,s.destination?.code,s.destinationIata,code(s.destination));
    const fromName=get(s.originName,airportName(s.origin),''),toName=get(s.destinationName,airportName(s.destination),'');
-   box(34,y,527,78,'0.985 0.99 1');rect(34,y,5,78,'0.05 0.52 0.88');
-   txt(52,y+7,8,(i===0?'PENERBANGAN':'SEGMEN '+(i+1))+'  |  '+String(airlineName(s))+'  '+String(flightNo(s)),true,'0.05 0.40 0.72');
-   txt(52,y+24,15,String(from),true);txt(242,y+27,11,'---->');txt(330,y+24,15,String(to),true);
-   txt(52,y+43,7,String(fromName).slice(0,42));txt(330,y+43,7,String(toName).slice(0,42));
-   txt(52,y+58,7,'BERANGKAT  '+date(dep(s)).slice(0,27));txt(330,y+58,7,'TIBA  '+date(arr(s)).slice(0,27));
-   y+=84;
+   box(x,cy,260,segmentCardH,'0.985 0.99 1');rect(x,cy,4,segmentCardH,'0.05 0.52 0.88');
+   txt(x+10,cy+5,7,(i===0?'PENERBANGAN':'SEGMEN '+(i+1))+' | '+String(airlineName(s))+' '+String(flightNo(s)).slice(0,14),true,'0.05 0.40 0.72');
+   txt(x+10,cy+17,12,String(from),true);txt(x+111,cy+19,8,'---->');txt(x+158,cy+17,12,String(to),true);
+   txt(x+10,cy+33,6,String(fromName).slice(0,29));txt(x+158,cy+33,6,String(toName).slice(0,29));
+   txt(x+10,cy+45,6,'BERANGKAT '+date(dep(s)).slice(0,19));txt(x+138,cy+45,6,'TIBA '+date(arr(s)).slice(0,19));
   });
-  if(!unique.length){box(34,y,527,80);txt(50,y+20,11,'Rincian segmen belum tersedia dari data booking Nuitee.',true);y+=94;}
-  const paxRows=Math.ceil(pax.length/2),paxBoxH=Math.max(76,38+paxRows*14),paxTop=Math.min(y,Math.max(169,676-paxBoxH));
-  box(34,paxTop,527,paxBoxH,'0.94 0.97 1');txt(50,paxTop+13,12,'DATA PENUMPANG ('+pax.length+')',true,'0.05 0.27 0.58');
-  pax.forEach((p,i)=>{const col=i<paxRows?0:1,row=i<paxRows?i:i-paxRows;const kind=Number(p.passengerType)===1?'Anak':Number(p.passengerType)===2?'Bayi':'Dewasa';txt(col===0?50:310,paxTop+32+row*14,9,(i+1)+'. '+passengerName(p).slice(0,31)+' ('+kind+')');});
-  const fy=paxTop+paxBoxH+12;txt(34,fy,11,'FASILITAS PENERBANGAN',true,'0.05 0.27 0.58');
-  let facility=unique.map(s=>baggageText(get(s.baggage,s.baggageAllowance,s.checkedBaggage,s.fare?.baggage,s.fare?.baggageAllowance,order.baggage))).filter(x=>x&&x!=='-');
+  if(!unique.length){box(34,y,527,58);txt(50,y+18,10,'Rincian segmen belum tersedia dari data booking Nuitee.',true);y+=64;}
+  else y+=segmentRows*(segmentCardH+segmentGap)-segmentGap+10;
+  const paxRows=Math.ceil(pax.length/2),paxBoxH=Math.max(54,34+paxRows*12);
+  box(34,y,527,paxBoxH,'0.94 0.97 1');txt(50,y+8,10,'DATA PENUMPANG ('+pax.length+')',true,'0.05 0.27 0.58');
+  pax.forEach((p,i)=>{const col=i<paxRows?0:1,row=i<paxRows?i:i-paxRows;const kind=Number(p.passengerType)===1?'Anak':Number(p.passengerType)===2?'Bayi':'Dewasa';txt(col===0?50:310,y+24+row*12,8,(i+1)+'. '+passengerName(p).slice(0,34)+' ('+kind+')');});
+  y+=paxBoxH+8;
+  txt(34,y+2,9,'FASILITAS & LAYANAN',true,'0.05 0.27 0.58');
+  const facility=unique.map(s=>baggageText(get(s.baggage,s.baggageAllowance,s.checkedBaggage,s.fare?.baggage,s.fare?.baggageAllowance))).filter(x=>x&&x!=='-');
   const services=bookings.flatMap(b=>Array.isArray(b.bookedServices)?b.bookedServices:[]).map(x=>get(x.name,x.description,x.serviceName,x.type)).filter(x=>x&&x!=='-');
   const facilities=[...new Set([...facility,...services])];
-  txt(34,fy+19,9,facilities.length?facilities.join(' | ').slice(0,105):'Fasilitas bagasi / layanan mengikuti ketentuan fare maskapai; data rinci tidak tersedia.');
-  const ticketLabel=tickets.length?tickets.join(', '):'Nomor tiket resmi belum tersedia pada data provider';
-  box(34,fy+42,527,50,'0.97 0.98 1');txt(48,fy+52,9,'NOMOR TIKET',false,'0.36 0.43 0.54');txt(160,fy+52,11,ticketLabel.slice(0,66),true);
-  rect(0,795,595,47,'0.02 0.18 0.39');txt(34,811,10,'Terima kasih telah memilih TwidyShop. Selamat menikmati perjalanan!',true,'1 1 1');
+  txt(34,y+15,7,facilities.length?facilities.join(' | ').slice(0,145):'Rincian bagasi/layanan tidak tersedia dari provider. Periksa ketentuan fare dan maskapai.');
+  txt(34,y+27,7,'CHECK-IN: Periksa jadwal dan pembukaan check-in pada situs/aplikasi resmi maskapai.');
+  txt(34,y+38,7,'Siapkan kode booking (PNR) dan nama penumpang sesuai dokumen perjalanan.');
+  const ticketLabel=tickets.length?tickets.join(', '):'Nomor e-ticket resmi belum tersedia pada data provider';
+  box(34,y+51,527,37,'0.97 0.98 1');txt(48,y+61,8,'NOMOR E-TICKET',false,'0.36 0.43 0.54');txt(160,y+61,9,ticketLabel.slice(0,72),true);
+  if(y+96>785){txt(34,780,6,'Untuk itinerary/penumpang yang sangat banyak, rincian lanjutan dapat diminta melalui bantuan TwidyShop.',false,'0.36 0.43 0.54');}
+
  });
  page(({rect,line,txt,box})=>{
   rect(0,0,595,842,'1 1 1');rect(0,0,595,88,'0.02 0.18 0.39');rect(0,82,595,6,'0.05 0.58 0.91');
