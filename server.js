@@ -2437,10 +2437,27 @@ app.post('/api/flights/verify',async(req,res)=>{
 
 const flightOrdersFile = path.join(__dirname, 'flight_orders.json');
 const readFlightOrders = () => {
- try { if (!fs.existsSync(flightOrdersFile)) return []; const data = JSON.parse(fs.readFileSync(flightOrdersFile, 'utf8')); return Array.isArray(data) ? data : []; }
- catch (_) { return []; }
+ if (!fs.existsSync(flightOrdersFile)) return [];
+ const data = JSON.parse(fs.readFileSync(flightOrdersFile, 'utf8'));
+ if (!Array.isArray(data)) throw new Error('Flight orders file has an invalid format; refusing to overwrite it.');
+ return data;
 };
-const saveFlightOrders = data => fs.writeFileSync(flightOrdersFile, JSON.stringify(data.slice(-3000), null, 2));
+const saveFlightOrders = data => {
+ const tempFile = `${flightOrdersFile}.${process.pid}.tmp`;
+ const serialized = JSON.stringify(data.slice(-3000), null, 2);
+ fs.writeFileSync(tempFile, serialized, { encoding: 'utf8', mode: 0o600 });
+ fs.renameSync(tempFile, flightOrdersFile);
+ fs.chmodSync(flightOrdersFile, 0o600);
+};
+const flightPublicTicketData = value => {
+ if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+ const safe = {};
+ for (const key of ['ticketedAt', 'ticketed_at', 'issuedAt', 'issued_at', 'confirmationId', 'confirmation_id', 'ticketNumber']) {
+  const item = value[key];
+  if ((typeof item === 'string' || typeof item === 'number') && String(item).length <= 100) safe[key] = item;
+ }
+ return Object.keys(safe).length ? safe : null;
+};
 const flightBookingInFlight = new Set();
 const flightPublicPassenger = passenger => ({ firstName: String(passenger?.firstName || passenger?.givenName || '').slice(0, 80), lastName: String(passenger?.lastName || passenger?.surname || '').slice(0, 80), passengerType: Number(passenger?.passengerType) || null });
 const flightPublicOrder = order => {
@@ -2455,11 +2472,11 @@ const flightPublicOrder = order => {
   segmentFares: Array.isArray(order.segmentFares) ? order.segmentFares : [], fare: order.fare || null,
   bookingId: order.booking?.bookingId || null, bookingRef: order.booking?.bookingRef || null,
   airlineLocators: Array.isArray(order.booking?.airlineLocators) ? order.booking.airlineLocators : [],
-  ticketData: order.booking?.ticketData || null,
+  ticketData: flightPublicTicketData(order.booking?.ticketData),
   bookings: bookings.map((booking,index)=>({
    leg: index===0?'go':index===1?'back':'other', bookingId:booking.bookingId||null,
    bookingRef:booking.bookingRef||null, status:String(booking.status||booking.bookingStatus||'').toUpperCase(),
-   journey:booking.journey||null, passengers:Array.isArray(booking.passengers)?booking.passengers.map(flightPublicPassenger):[], pricing:booking.pricing||null, bookedServices:Array.isArray(booking.bookedServices)?booking.bookedServices:[], airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[], ticketData:booking.ticketData||null
+   journey:booking.journey||null, passengers:Array.isArray(booking.passengers)?booking.passengers.map(flightPublicPassenger):[], pricing:booking.pricing||null, bookedServices:Array.isArray(booking.bookedServices)?booking.bookedServices:[], airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[], ticketData:flightPublicTicketData(booking.ticketData)
   })),
   message: order.publicMessage || null
  };
@@ -2706,7 +2723,7 @@ app.get('/api/flights/ticket-info/:token', async (req,res)=>{
     status:record.status||null,
     paymentStatus:record.paymentStatus||null,
     bookingRef:record.bookingRef||null,
-    ticketData:{...ticketData},recordFieldNames:Object.keys(record),orderReferenceKeys:Object.keys(record.order?.reference||{}),
+    ticketData:flightPublicTicketData(ticketData),recordFieldNames:Object.keys(record),orderReferenceKeys:Object.keys(record.order?.reference||{}),
     airlineLocators:airlineLocators.map(x=>({airlineCode:x.airlineCode||null,airlinePnr:x.airlinePnr||null})),
     airlineBookings:airlineBookings.map(x=>({airlineCode:x.airlineCode||null,airlineName:x.airlineName||null,airlinePnr:x.airlinePnr||null,pnr:x.pnr||null})),
     ticketLimitTime:record.ticketLimitTime||null,
