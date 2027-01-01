@@ -23,6 +23,6 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Run regression and syntax checks
         run: npm test
