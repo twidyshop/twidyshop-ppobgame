@@ -289,8 +289,8 @@ function buildHotelCancellationPreview(order,booking){
  let fee=0,estimateAvailable=groups.length>0,policies=[];
  for(const group of groups){const rows=group.infos.map(x=>({...x,_time:parseHotelPolicyTime(x)}));if(rows.some(x=>!Number.isFinite(x._time)))estimateAvailable=false;
   const applicable=rows.filter(x=>Number.isFinite(x._time)&&x._time<=Date.now()).sort((a,b)=>b._time-a._time)[0];
-  if(applicable){const amount=Math.max(0,Number(applicable.amount)||0),type=String(applicable.type||'amount').toLowerCase();
-   if(String(applicable.currency||currency).toUpperCase()!==currency)estimateAvailable=false;else if(['percentage','percent'].includes(type))fee+=(Number(group.totalAmount)>0?Number(group.totalAmount):total/Math.max(1,groups.length))*amount/100;else fee+=amount;}
+  if(applicable){const rawAmount=applicable.amount,amount=rawAmount===null||rawAmount===undefined||rawAmount===''?NaN:Number(rawAmount),type=String(applicable.type||'amount').toLowerCase();
+   if(!Number.isFinite(amount)||amount<0||String(applicable.currency||currency).toUpperCase()!==currency)estimateAvailable=false;else if(['percentage','percent'].includes(type))fee+=(Number(group.totalAmount)>0?Number(group.totalAmount):total/Math.max(1,groups.length))*amount/100;else fee+=amount;}
   policies.push(...rows.map(x=>({cancelTime:x.cancelTime||x.cancel_time||'',timezone:x.timezone||'GMT',amount:Number(x.amount||0),type:x.type||'amount',currency:x.currency||currency})));
  }
  if(!groups.length){const deadline=Date.parse(booking?.lastFreeCancellationDate||booking?.last_free_cancellation_date||'');if(Number.isFinite(deadline)&&Date.now()<deadline){estimateAvailable=true;fee=0;}}
