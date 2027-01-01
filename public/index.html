@@ -2215,7 +2215,10 @@
                 if (currentCategory === 'pulsa') {
                     if (activePulsaType === 'data') return p.supplier === 'haybi' && p.product_type === 'data' &&
                         p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
-                    return p.supplier === 'digiflazz' &&
+                    // Pulsa reguler non-Tri dari Haybi; Tri/Three tetap sepenuhnya dari Digiflazz.
+                    if (activeItem.id === 'tri') return p.supplier === 'digiflazz' &&
+                        p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
+                    return p.supplier === 'haybi' && p.product_type === 'pulsa' &&
                         p.brand.toLowerCase().includes(activeItem.brandKey.toLowerCase().trim());
                 }
                 if (currentCategory === 'game') {
