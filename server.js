@@ -828,6 +828,10 @@ function detectHaybiProduct(product) {
     const haybiText = (sku + ' ' + name + ' ' + brandInfo).toUpperCase();
     const emoneyMatch = HAYBI_EMONEY_BRANDS.find(item => item.pattern.test(haybiText));
     if (emoneyMatch) return { sku, name, brand: emoneyMatch.brand, productType: 'emoney' };
+    // Token listrik prabayar Haybi; produk CEKPLN adalah inquiry internal, bukan produk jual.
+    if (/(^|[^A-Z])PLN([^A-Z]|$)/.test(haybiText) && !isInternalInquiryProduct(product)) {
+        return { sku, name, brand: 'PLN', productType: 'pln' };
+    }
     const gameMatch = HAYBI_GAME_BRANDS.find(item => item.pattern.test(haybiText));
     if (gameMatch) return { sku, name, brand: gameMatch.brand, productType: 'game' };
 
@@ -946,7 +950,7 @@ function isMagicChessGoGoProduct(product) {
 }
 
 function isHaybiSupportedProduct(product) {
-    return product?.product_type === 'data' || product?.product_type === 'game' ||
+    return product?.product_type === 'data' || product?.product_type === 'game' || product?.product_type === 'pln' ||
         isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
 }
 function isDigiflazzGameProduct(product) {
@@ -971,13 +975,20 @@ function isInternalInquiryProduct(product) {
         /^CEKNAMA.*PLN/.test(name) || /^PLN.*CEKNAMA/.test(name);
 }
 
-// --- KATALOG PRODUK: ML + RAGNAROK DARI DIGIFLAZZ, GAME LAIN DARI HAYBI ---
+function isPlnTokenProduct(product) {
+    if (isInternalInquiryProduct(product)) return false;
+    const descriptor = [product?.brand, product?.product_name, product?.nama_produk,
+        product?.name, product?.buyer_sku_code, product?.kode_produk].filter(Boolean).join(' ').toUpperCase();
+    return /(^|[^A-Z])PLN([^A-Z]|$)/.test(descriptor) || /TOKEN[\s_-]*LISTRIK/.test(descriptor);
+}
+
+// --- KATALOG PRODUK: TOKEN PLN + GAME LAINNYA DARI HAYBI ---
 app.get('/api/products', async (req, res) => {
     try {
         const digiProducts = await refreshDigiflazzProducts();
         // Digiflazz hanya untuk Mobile Legends dan Ragnarok Origin. Game lain dipasok Haybi.
         const digiflazzNonEmoney = digiProducts.filter(product => {
-            if (isInternalInquiryProduct(product) || isEmoneyBrand(product.brand) ||
+            if (isInternalInquiryProduct(product) || isEmoneyBrand(product.brand) || isPlnTokenProduct(product) ||
                 isRobloxBrand(product.brand) || isMagicChessGoGoProduct(product)) return false;
             return !isDigiflazzGameProduct(product) || isDigiflazzAllowedGame(product);
         });
@@ -1579,7 +1590,7 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
         }
         product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode &&
             String(p.supplier || '') === 'digiflazz' && isDigiflazzProductActive(p) &&
-            !isEmoneyBrand(p.brand) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p) &&
+            !isEmoneyBrand(p.brand) && !isPlnTokenProduct(p) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p) &&
             (!isDigiflazzGameProduct(p) || isDigiflazzAllowedGame(p)));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
@@ -1589,7 +1600,7 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
         checkoutTargetId = normalizedPhone;
         fullTarget = serverId ? `${checkoutTargetId}${String(serverId).trim()}` : checkoutTargetId;
       }
-      if (requestedSupplier === 'digiflazz' && /\bPLN\b/i.test(`${product.brand || ''} ${product.product_name || ''}`)) {
+      if (isPlnTokenProduct(product)) {
         const token = String(body.plnQuoteToken || '');
         const quote = plnQuotes.get(token);
         if (!quote || quote.expiresAt < Date.now() || quote.targetId !== targetId.trim()) {
