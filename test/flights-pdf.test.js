@@ -124,3 +124,16 @@ test('status refresh cannot mark an unpaid or unverified booking confirmed or em
   assert.match(serverSource, /else if\(providerPaymentStatus!=='PAID'\)\{order\.status='BOOKING_CHECK_REQUIRED'/);
   assert.match(serverSource, /if\(order\.paymentStatus==='PAID'&&trackedBookings\.length&&trackedBookings\.every/);
 });
+
+test('hotel cancellation never invents a zero fee or zero refund when Nuitee omits amounts', () => {
+  assert.match(serverSource, /const hotelNullableAmount = value => \{ if \(value === null \|\| value === undefined \|\| value === ''\) return null;/);
+  assert.match(serverSource, /cancellationFee:fee,refundAmount:refund/);
+  assert.match(serverSource, /refund===null\?null:refund===0\?'none'/);
+  assert.match(serverSource, /refundStatus=refundedAt\?'REFUNDED':refund!==null&&refund>0\?'PROCESSING':refund===0\?'NO_REFUND':'PENDING_VERIFICATION'/);
+  assert.match(serverSource, /amountRefunded: hotelNullableAmount\(order\.booking\.amountRefunded/);
+});
+
+test('hotel refund status is only marked no-refund when provider explicitly reports zero', () => {
+  assert.match(serverSource, /refunded != null && Number\.isFinite\(refunded\) && refunded === 0 \? 'NO_REFUND'/);
+  assert.match(serverSource, /order\.refundStatus \|\| 'PENDING_VERIFICATION'/);
+});
