@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "check": "node --check server.js && node --check public/flights.js",
-    "test": "npm run check"
+    "test": "node --test && npm run check"
   },
   "dependencies": {
     "axios": "^1.6.0",
