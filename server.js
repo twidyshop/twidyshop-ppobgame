@@ -2477,8 +2477,13 @@ function flightStorageSerial(req, res, next) {
    release();
   };
   res.once('finish', done);
-  res.once('close', done);
-  if (res.destroyed || res.writableEnded) return done();
+  // A disconnected client can emit "close" while an async provider request is
+  // still running. Do not immediately unlock and allow another stale snapshot.
+  res.once('close', () => {
+   if (res.writableFinished) return done();
+   setTimeout(done, 180000);
+  });
+  if (res.writableFinished) return done();
   try { next(); } catch (error) { done(); next(error); }
  }).catch(error => {
   flightStoragePending = Math.max(0, flightStoragePending - 1);
