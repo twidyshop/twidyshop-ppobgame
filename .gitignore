@@ -14,3 +14,8 @@ yarn-debug.log*
 pnpm-debug.log*
 *.log
 .DS_Store
+
+# Flight, hotel, and abuse records contain private customer/payment data
+flight_orders.json
+hotel_orders.json
+checkout_abuse.json
