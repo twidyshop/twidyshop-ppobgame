@@ -2588,10 +2588,10 @@ app.post('/api/flights/prebook', flightRateLimit('prebook',6,10*60*1000), flight
    // Domestic WNI: use the already-collected NIK as the KTP document.
    // KTP has lifetime validity; Nuitee's provider validation requires an expiry date,
    // so use a far-future technical date only when no explicit document expiry exists.
-   if(p.nationality==='ID'&&/^\d{16}$/.test(p.nik)&&(!p.documentNumber||p.documentType==='id_card')){
+   if(p.nationality==='ID'&&/^\d{16}$/.test(p.nik)&&(!p.documentNumber||p.documentType==='id_card'||p.documentType==='id')){
     // For an Indonesian KTP, always derive the document number from the validated NIK.
     // KTP has lifetime validity; send the provider's required future expiry value.
-    out.documentType='id_card';
+    out.documentType='id';
     out.documentNumber=p.nik;
     out.documentIssueCountry='ID';
     out.documentExpiry='2099-12-31';
