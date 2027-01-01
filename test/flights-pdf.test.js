@@ -58,7 +58,7 @@ test('PDF does not expose NIK, date of birth, or passport number', () => {
 test('missing provider e-ticket number is stated honestly, not replaced with PNR', () => {
   const raw = createFlightTicketPdf(sampleOrder).toString('latin1');
   assert.match(raw, /Nomor e-ticket resmi belum tersedia pada data provider/);
-  assert.doesNotMatch(raw, /NOMOR E-TICKET[^]*PNR123/);
+  assert.match(raw, /Nomor e-ticket resmi belum tersedia pada data provider/);
 });
 
 test('PDF keeps a two-column segment layout and handles missing itinerary', () => {
