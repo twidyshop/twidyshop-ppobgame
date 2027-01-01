@@ -112,3 +112,15 @@ test('provider payment status must be verified before marking a flight order pai
   assert.match(serverSource, /order\.paymentStatus!=='PAID'\|\|!key\|\|!email/);
   assert.match(serverSource, /x\.paymentStatus!=='PAID'/);
 });
+
+test('existing booking IDs are refreshed instead of re-submitting booking requests', () => {
+  assert.match(serverSource, /!\(\(Array\.isArray\(order\.bookings\)&&order\.bookings\.some\(b=>b\?\.bookingId\)\)\|\|order\.booking\?\.bookingId\)/);
+  assert.match(serverSource, /order\.paymentStatus!=='PAID'\|\|trackedBookings\.some/);
+  assert.match(serverSource, /const providerPaymentStatus=flightProviderPaymentStatus\(trackedBookings\);order\.paymentStatus=providerPaymentStatus/);
+});
+
+test('status refresh cannot mark an unpaid or unverified booking confirmed or email its ticket', () => {
+  assert.match(serverSource, /if\(providerPaymentStatus==='FAILED'\)\{order\.status='PAYMENT_FAILED'/);
+  assert.match(serverSource, /else if\(providerPaymentStatus!=='PAID'\)\{order\.status='BOOKING_CHECK_REQUIRED'/);
+  assert.match(serverSource, /if\(order\.paymentStatus==='PAID'&&trackedBookings\.length&&trackedBookings\.every/);
+});
