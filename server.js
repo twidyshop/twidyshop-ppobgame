@@ -856,7 +856,9 @@ function detectHaybiProduct(product) {
     ].filter(Boolean).join(' ').toUpperCase();
     const explicitlyPulsa = /\bPULSA\b/.test(categoryText);
     const packageSignal = /\b(?:DATA|PAKET|INTERNET|KUOTA|COMBO|UNLIMITED|OMG|FREEDOM|YELLOW|HOTROD|AIGO|XTRA|HAPPY|HARIAN|MINGGUAN|BULANAN)\b|\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/.test(categoryText);
-    if (operator && !explicitlyPulsa && packageSignal) return { sku, name, brand: operator.brand, productType: 'data' };
+    // Paket data selalu diprioritaskan; hanya produk yang jelas bertanda PULSA boleh masuk kategori pulsa.
+    if (operator && packageSignal) return { sku, name, brand: operator.brand, productType: 'data' };
+    if (operator && explicitlyPulsa && operator.brand !== 'Tri') return { sku, name, brand: operator.brand, productType: 'pulsa' };
     return null;
 }
 
@@ -952,8 +954,23 @@ function isMagicChessGoGoProduct(product) {
 }
 
 function isHaybiSupportedProduct(product) {
-    return product?.product_type === 'data' || product?.product_type === 'game' || product?.product_type === 'pln' ||
+    return product?.product_type === 'data' || product?.product_type === 'pulsa' ||
+        product?.product_type === 'game' || product?.product_type === 'pln' ||
         isEmoneyBrand(product?.brand) || isRobloxBrand(product?.brand) || isMagicChessGoGoProduct(product);
+}
+
+function isNonTriPulsaProduct(product) {
+    const brand = String(product?.brand || '').trim().toUpperCase();
+    const isTri = /^(TRI|THREE|3)$/i.test(brand);
+    if (isTri) return false;
+    const descriptor = [
+        product?.brand, product?.product_name, product?.productName, product?.nama_produk,
+        product?.name, product?.buyer_sku_code, product?.kode_produk, product?.category,
+        product?.category_name, product?.kategori, product?.type, product?.tipe, product?.jenis
+    ].filter(Boolean).join(' ').toUpperCase();
+    const packageSignal = /\b(?:DATA|PAKET|INTERNET|KUOTA|COMBO|UNLIMITED|OMG|FREEDOM|YELLOW|HOTROD|AIGO|XTRA|HAPPY|HARIAN|MINGGUAN|BULANAN)\b|\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/.test(descriptor);
+    return !packageSignal && /\bPULSA\b/.test(descriptor) &&
+        /TELKOMSEL|\bTSEL\b|INDOSAT|\bISAT\b|\bIM3\b|\bAXIS\b|SMARTFREN|\bXL\b|XL[\s_-]*AXIATA|BY[\s._-]*U|\bBYU\b/i.test(descriptor);
 }
 function isDigiflazzGameProduct(product) {
     const descriptor = [product?.brand, product?.product_name, product?.category, product?.category_name,
@@ -1000,7 +1017,7 @@ app.get('/api/products', async (req, res) => {
         // Digiflazz hanya untuk Mobile Legends dan Ragnarok Origin. Game lain dipasok Haybi.
         const digiflazzNonEmoney = digiProducts.filter(product => {
             if (isInternalInquiryProduct(product) || isEmoneyBrand(product.brand) || isPlnTokenProduct(product) ||
-                isRobloxBrand(product.brand) || isMagicChessGoGoProduct(product)) return false;
+                isNonTriPulsaProduct(product) || isRobloxBrand(product.brand) || isMagicChessGoGoProduct(product)) return false;
             return !isDigiflazzGameProduct(product) || isDigiflazzAllowedGame(product);
         });
         let haybiProducts = [];
@@ -1601,7 +1618,8 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
         }
         product = checkoutProducts.find(p => String(p.buyer_sku_code || '') === requestedCode &&
             String(p.supplier || '') === 'digiflazz' && isDigiflazzProductActive(p) &&
-            !isEmoneyBrand(p.brand) && !isPlnTokenProduct(p) && !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p) &&
+            !isEmoneyBrand(p.brand) && !isPlnTokenProduct(p) && !isNonTriPulsaProduct(p) &&
+            !isRobloxBrand(p.brand) && !isMagicChessGoGoProduct(p) &&
             (!isDigiflazzGameProduct(p) || isDigiflazzAllowedGame(p)));
         if (!product) return res.status(400).json({ message: 'Produk tidak ditemukan atau supplier tidak cocok. Muat ulang halaman.' });
       }
