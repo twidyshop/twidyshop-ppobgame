@@ -100,3 +100,15 @@ test('next successful flight-order write scrubs legacy passenger identity docume
   assert.match(serverSource, /data\.slice\(-3000\)\.map\(flightStoredOrder\)/);
   assert.match(serverSource, /const flightPublicPassenger = passenger => \(\{ firstName:.*lastName:.*passengerType:/);
 });
+
+
+test('provider payment status must be verified before marking a flight order paid', () => {
+  assert.match(serverSource, /function flightProviderPaymentStatus\(bookings\)/);
+  assert.match(serverSource, /paymentStates\.some\(s=>s==='FAILED'\)/);
+  assert.match(serverSource, /paymentStates\.some\(s=>s==='PENDING'\)/);
+  assert.match(serverSource, /paymentStates\.every\(s=>\['COMPLETED','NOT_REQUIRED'\]\.includes\(s\)\)/);
+  assert.match(serverSource, /const providerPaymentStatus=flightProviderPaymentStatus\(bookings\);order\.paymentStatus=providerPaymentStatus/);
+  assert.match(serverSource, /const providerPaymentStatus=flightProviderPaymentStatus\(recovered\);order\.paymentStatus=providerPaymentStatus/);
+  assert.match(serverSource, /order\.paymentStatus!=='PAID'\|\|!key\|\|!email/);
+  assert.match(serverSource, /x\.paymentStatus!=='PAID'/);
+});
