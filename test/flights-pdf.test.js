@@ -156,3 +156,8 @@ test('hotel cancellation email can send a follow-up when provider refund status 
   assert.match(serverSource, /previousRefundStatus===refundStatus/);
   assert.match(serverSource, /'twidyshop-hotel-cancellation-'\+token\+'-'\+refundStatus/);
 });
+
+test('Indonesian KTP document is normalized from NIK even when the form supplied an id_card document number', () => {
+  assert.match(serverSource, /p\.nationality==='ID'&&\/\^\[0-9\]\{16\}\$\/\.test\(p\.nik\)&&\(!p\.documentNumber\|\|p\.documentType==='id_card'\)/);
+  assert.match(serverSource, /out\.documentType='id_card';[\s\S]{0,100}out\.documentNumber=p\.nik;[\s\S]{0,100}out\.documentIssueCountry='ID';[\s\S]{0,100}out\.documentExpiry='2099-12-31';/);
+});
