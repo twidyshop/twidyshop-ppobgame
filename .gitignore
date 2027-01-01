@@ -19,3 +19,4 @@ pnpm-debug.log*
 flight_orders.json
 hotel_orders.json
 checkout_abuse.json
+flight_orders.json.*.tmp
