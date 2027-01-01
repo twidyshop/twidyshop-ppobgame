@@ -234,7 +234,7 @@ async function handleFlightPaymentReturn(){
   const queue=JSON.parse(sessionStorage.getItem('twidyFlightQueue')||'[]');queue.shift();sessionStorage.setItem('twidyFlightQueue',JSON.stringify(queue));
   if(queue.length){const passengers=JSON.parse(sessionStorage.getItem('twidyFlightPassengers')||'{}');page.innerHTML='<div><i class="fas fa-check-circle text-4xl text-emerald-300"></i><h1 class="mt-4 text-xl font-black">Pembayaran tiket '+done.length+' diterima</h1><p class="mt-2 text-sm text-slate-400">Menyiapkan pembayaran tiket berikutnya.</p></div>';await startNextFlightPayment(queue[0],passengers);page.remove();return;}
   for(let attempt=0;attempt<2;attempt++){let pending=false;for(let i=0;i<done.length;i++){const o=done[i],tickets=Array.isArray(o.bookings)&&o.bookings.length?o.bookings:(o.bookingId?[{bookingId:o.bookingId,status:o.status,bookingRef:o.bookingRef,airlineLocators:o.airlineLocators,ticketData:o.ticketData}]:[]);if(o.orderToken&&tickets.some(ticket=>ticket.bookingId&&['PENDING_CONFIRMATION','CREATED','BOOKING_CHECK_REQUIRED','PENDING'].includes(String(ticket.status||o.status||'').toUpperCase()))){pending=true;try{const check=await fetch('/api/flights/order/'+encodeURIComponent(o.orderToken));if(check.ok){const latest=await check.json();if(latest.order)done[i]=latest.order;}}catch(_){}}}if(!pending||done.every(o=>o.status==='CONFIRMED'||o.status==='CANCELLED'||o.status==='CANCELLED_WITH_CHARGES'))break;await new Promise(resolve=>setTimeout(resolve,5000));}
-  if(done.length&&done.every(isFlightConfirmed)){location.replace('/?flight_order='+encodeURIComponent(done.map(order=>order.orderToken).join(',')));return;}
+  if(done.length&&done.every(isFlightConfirmed)){location.replace('/api/flights/invoice/'+encodeURIComponent(done.map(order=>order.orderToken).join(',')));return;}
   const renderFlightDone=()=>{
    const rows=done.flatMap((o,orderIndex)=>{
     const tickets=Array.isArray(o.bookings)&&o.bookings.length?o.bookings:(o.bookingId?[{bookingId:o.bookingId,bookingRef:o.bookingRef,status:o.status,airlineLocators:o.airlineLocators}]:[]);
@@ -257,7 +257,7 @@ async function handleFlightPaymentReturn(){
      const check=await fetch('/api/flights/order/'+encodeURIComponent(orderToken),{cache:'no-store'});
      const latest=await check.json();
      if(!check.ok||!latest.order)throw new Error(latest.message||'Status terbaru belum dapat diambil.');
-     done[orderIndex]=latest.order;if(done.length&&done.every(isFlightConfirmed)){location.replace('/?flight_order='+encodeURIComponent(done.map(order=>order.orderToken).join(',')));return;}renderFlightDone();
+     done[orderIndex]=latest.order;if(done.length&&done.every(isFlightConfirmed)){location.replace('/api/flights/invoice/'+encodeURIComponent(done.map(order=>order.orderToken).join(',')));return;}renderFlightDone();
     }catch(error){button.disabled=false;button.textContent='Coba perbarui lagi';showMessage(error.message||'Gagal memperbarui status.',true);}
    }));
   };
