@@ -2575,7 +2575,7 @@ app.post('/api/flights/prebook', flightRateLimit('prebook',6,10*60*1000), flight
  const cleanPassengers=passengers.slice(0,17).map(p=>({
   passengerType:Number(p.passengerType),firstName:String(p.firstName||'').trim().slice(0,80),lastName:String(p.lastName||'').trim().slice(0,80),
   birthday:String(p.birthday||''),gender:String(p.gender||'').toUpperCase(),nationality:String(p.nationality||'').toUpperCase(),nik:String(p.nik||'').replace(/\D/g,'').slice(0,16),
-  ...(p.documentType?{documentType:String(p.documentType).toLowerCase()}:{}),...(p.documentNumber?{documentNumber:String(p.documentNumber).trim().slice(0,40)}:{}),
+  ...(p.documentType?{documentType:(String(p.documentType).toLowerCase()==='id_card'?'id':String(p.documentType).toLowerCase())}:{}),...(p.documentNumber?{documentNumber:String(p.documentNumber).trim().slice(0,40)}:{}),
   ...(p.documentIssueCountry?{documentIssueCountry:String(p.documentIssueCountry).toUpperCase()}:{}),...(p.documentExpiry?{documentExpiry:String(p.documentExpiry)}:{})
  }));
  const validDate=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;};
