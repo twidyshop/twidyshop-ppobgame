@@ -276,8 +276,7 @@
                 <h2 class="text-base md:text-xl font-bold text-white mb-3">Kategori Layanan</h2>
                 <div class="relative">
                     <div id="serviceCategoryScroller" class="flex overflow-x-auto gap-2 md:gap-3 pb-2 hide-scrollbar snap-x pr-8 md:pr-0">
-                        <button onclick="switchCategory('hotel')" id="btnCatHotel" class="cat-pill snap-start shrink-0"><i class="fas fa-hotel text-amber-300"></i> Hotel</button>
-                        <button onclick="switchCategory('flights')" id="btnCatFlights" class="cat-pill snap-start shrink-0"><i class="fas fa-plane text-sky-300"></i> Pesawat</button>
+                        <button onclick="switchCategory('travel')" id="btnCatTravel" class="cat-pill snap-start shrink-0"><i class="fas fa-plane-departure text-sky-300"></i> Hotel &amp; Pesawat</button>
                         <button onclick="switchCategory('game')" id="btnCatGame" class="cat-pill snap-start shrink-0"><i class="fas fa-gamepad text-blue-400"></i> Game</button>
                         <button onclick="switchCategory('pulsa')" id="btnCatPulsa" class="cat-pill snap-start shrink-0"><i class="fas fa-mobile-alt text-cyan-400"></i> Pulsa & Data</button>
                         <button onclick="switchCategory('emoney')" id="btnCatEmoney" class="cat-pill snap-start shrink-0"><i class="fas fa-wallet text-green-400"></i> E-Money</button>
@@ -446,6 +445,26 @@
                 <p class="text-xs text-textMuted -mt-4 ml-2">Eksplorasi koleksi produk digital terbaik kami.</p>
                 <div id="digitalCardsContainer" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5"></div>
             </div>
+            <section id="travelLayout" class="hidden space-y-5 pt-2">
+                <div class="relative overflow-hidden rounded-2xl border border-sky-400/20 bg-gradient-to-br from-[#172b4d] via-[#14233d] to-[#101827] p-5 md:p-8 shadow-xl">
+                    <div class="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl"></div>
+                    <div class="relative">
+                        <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-sky-200"><i class="fas fa-earth-asia"></i> Travel services</div>
+                        <h2 class="text-2xl md:text-4xl font-black tracking-tight text-white">Mau pergi ke mana?</h2>
+                        <p class="mt-2 max-w-xl text-xs md:text-sm leading-relaxed text-slate-300">Pilih layanan perjalanan untuk mulai mencari akomodasi atau penerbangan.</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-5">
+                    <button type="button" onclick="switchCategory('hotel')" class="group flex min-h-[150px] items-center gap-4 rounded-2xl border border-amber-300/20 bg-gradient-to-br from-amber-300/10 to-[#111c2d] p-5 text-left shadow-lg transition hover:-translate-y-0.5 hover:border-amber-300/50 hover:bg-amber-300/10 md:min-h-[190px] md:p-7">
+                        <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-300/10 text-3xl text-amber-300 transition group-hover:scale-105"><i class="fas fa-hotel"></i></span>
+                        <span class="min-w-0"><strong class="block text-lg font-extrabold text-white md:text-xl">Hotel</strong><span class="mt-1 block text-xs leading-relaxed text-slate-400">Cari hotel, bandingkan kamar, dan pesan penginapan.</span><span class="mt-3 inline-flex items-center gap-2 text-xs font-bold text-amber-300">Cari hotel <i class="fas fa-arrow-right transition group-hover:translate-x-1"></i></span></span>
+                    </button>
+                    <button type="button" onclick="switchCategory('flights')" class="group flex min-h-[150px] items-center gap-4 rounded-2xl border border-sky-300/20 bg-gradient-to-br from-sky-300/10 to-[#111c2d] p-5 text-left shadow-lg transition hover:-translate-y-0.5 hover:border-sky-300/50 hover:bg-sky-300/10 md:min-h-[190px] md:p-7">
+                        <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-sky-300/20 bg-sky-300/10 text-3xl text-sky-300 transition group-hover:scale-105"><i class="fas fa-plane"></i></span>
+                        <span class="min-w-0"><strong class="block text-lg font-extrabold text-white md:text-xl">Pesawat</strong><span class="mt-1 block text-xs leading-relaxed text-slate-400">Bandingkan jadwal dan harga tiket berbagai maskapai.</span><span class="mt-3 inline-flex items-center gap-2 text-xs font-bold text-sky-300">Cari penerbangan <i class="fas fa-arrow-right transition group-hover:translate-x-1"></i></span></span>
+                    </button>
+                </div>
+            </section>
             <section id="hotelLayout" class="hidden space-y-5 pt-2">
                 <div class="relative overflow-hidden rounded-2xl border border-slate-700 bg-gradient-to-br from-[#172b4d] via-[#14233d] to-[#101827] p-5 md:p-8 shadow-xl">
                     <div class="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl"></div>
@@ -1350,12 +1369,13 @@
                 updateBottomNavActiveState('home');
 
                 currentCategory = null;
-                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'hotel', 'flights', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
+                ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'travel', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
                     const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
                     if (btn) btn.classList.remove('active');
                 });
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.add('hidden');
+                document.getElementById('travelLayout')?.classList.add('hidden');
                 document.getElementById('hotelLayout')?.classList.add('hidden');
                 document.getElementById('flightsLayout')?.classList.add('hidden');
                 document.getElementById('homePopularDigitalSection').classList.remove('hidden');
@@ -1486,15 +1506,27 @@
             const popularSection = document.getElementById('homePopularDigitalSection');
             if (popularSection) popularSection.classList.add('hidden');
 
-            // Tidak ada kategori aktif saat landing; status aktif hanya setelah chip diklik.
-            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'hotel', 'flights', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
+            // Hotel dan Pesawat berada di bawah satu kategori utama.
+            const activeCategory = ['hotel', 'flights'].includes(cat) ? 'travel' : cat;
+            ['game', 'pulsa', 'emoney', 'pln', 'tagihan', 'travel', 'ebook', 'ecourse', 'template', 'aplikasi', 'film'].forEach(c => {
                 const btn = document.getElementById('btnCat' + c.charAt(0).toUpperCase() + c.slice(1));
-                if (btn) btn.classList.toggle('active', c === cat);
+                if (btn) btn.classList.toggle('active', c === activeCategory);
             });
+
+            const travelLayout = document.getElementById('travelLayout');
+            if (travelLayout) travelLayout.classList.toggle('hidden', cat !== 'travel');
+            if (cat === 'travel') {
+                document.getElementById('ppobLayout').classList.add('hidden');
+                document.getElementById('digitalLayout').classList.add('hidden');
+                document.getElementById('hotelLayout')?.classList.add('hidden');
+                document.getElementById('flightsLayout')?.classList.add('hidden');
+                return;
+            }
 
             const flightsLayout = document.getElementById('flightsLayout');
             if (flightsLayout) flightsLayout.classList.toggle('hidden', cat !== 'flights');
             if (cat === 'flights') {
+                document.getElementById('travelLayout')?.classList.add('hidden');
                 document.getElementById('hotelLayout')?.classList.add('hidden');
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.add('hidden');
@@ -1505,6 +1537,8 @@
             const hotelLayout = document.getElementById('hotelLayout');
             if (hotelLayout) hotelLayout.classList.toggle('hidden', cat !== 'hotel');
             if (cat === 'hotel') {
+                document.getElementById('travelLayout')?.classList.add('hidden');
+                document.getElementById('flightsLayout')?.classList.add('hidden');
                 document.getElementById('ppobLayout').classList.add('hidden');
                 document.getElementById('digitalLayout').classList.add('hidden');
                 document.getElementById('hotelEmptyState').classList.remove('hidden');
