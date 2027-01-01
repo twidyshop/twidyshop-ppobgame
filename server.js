@@ -2442,13 +2442,14 @@ const readFlightOrders = () => {
 };
 const saveFlightOrders = data => fs.writeFileSync(flightOrdersFile, JSON.stringify(data.slice(-3000), null, 2));
 const flightBookingInFlight = new Set();
+const flightPublicPassenger = passenger => ({ firstName: String(passenger?.firstName || passenger?.givenName || '').slice(0, 80), lastName: String(passenger?.lastName || passenger?.surname || '').slice(0, 80), passengerType: Number(passenger?.passengerType) || null });
 const flightPublicOrder = order => {
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
  return {
   orderToken: order.token, orderId: order.orderId, status: order.status, paymentStatus: order.paymentStatus,
   amount: order.amount, currency: order.currency, createdAt: order.createdAt,
   contact: order.contact ? { firstName: order.contact.firstName, lastName: order.contact.lastName, email: order.contact.email, phoneCountryCode: order.contact.phoneCountryCode || null, phoneNumber: order.contact.phoneNumber || null } : null,
-  passengers: Array.isArray(order.passengers) && order.passengers.length ? order.passengers : (Array.isArray(order.booking?.passengers) ? order.booking.passengers : []),
+  passengers: (Array.isArray(order.passengers) && order.passengers.length ? order.passengers : (Array.isArray(order.booking?.passengers) ? order.booking.passengers : [])).map(flightPublicPassenger),
   journey: order.booking?.journey || order.journey || null,
   baggage: order.baggage || order.booking?.journey?.baggage || order.journey?.baggage || null,
   segmentFares: Array.isArray(order.segmentFares) ? order.segmentFares : [], fare: order.fare || null,
@@ -2458,7 +2459,7 @@ const flightPublicOrder = order => {
   bookings: bookings.map((booking,index)=>({
    leg: index===0?'go':index===1?'back':'other', bookingId:booking.bookingId||null,
    bookingRef:booking.bookingRef||null, status:String(booking.status||booking.bookingStatus||'').toUpperCase(),
-   journey:booking.journey||null, passengers:Array.isArray(booking.passengers)?booking.passengers:[], pricing:booking.pricing||null, bookedServices:Array.isArray(booking.bookedServices)?booking.bookedServices:[], airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[], ticketData:booking.ticketData||null
+   journey:booking.journey||null, passengers:Array.isArray(booking.passengers)?booking.passengers.map(flightPublicPassenger):[], pricing:booking.pricing||null, bookedServices:Array.isArray(booking.bookedServices)?booking.bookedServices:[], airlineLocators:Array.isArray(booking.airlineLocators)?booking.airlineLocators:[], ticketData:booking.ticketData||null
   })),
   message: order.publicMessage || null
  };
