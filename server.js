@@ -2444,7 +2444,8 @@ const readFlightOrders = () => {
 };
 const saveFlightOrders = data => {
  const tempFile = `${flightOrdersFile}.${process.pid}.tmp`;
- const serialized = JSON.stringify(data.slice(-3000), null, 2);
+ // Scrub sensitive passenger fields from legacy records on the next successful write.
+ const serialized = JSON.stringify(data.slice(-3000).map(flightStoredOrder), null, 2);
  fs.writeFileSync(tempFile, serialized, { encoding: 'utf8', mode: 0o600 });
  fs.renameSync(tempFile, flightOrdersFile);
  fs.chmodSync(flightOrdersFile, 0o600);
@@ -2514,6 +2515,14 @@ function flightRateLimit(name, maxRequests, windowMs) {
 const flightPublicPassenger = passenger => ({ firstName: String(passenger?.firstName || passenger?.givenName || '').slice(0, 80), lastName: String(passenger?.lastName || passenger?.surname || '').slice(0, 80), passengerType: Number.isInteger(Number(passenger?.passengerType)) ? Number(passenger.passengerType) : null });
 // Keep identity/document data out of persistent flight order records after provider prebook.
 const flightStoredBooking = booking => booking && typeof booking === 'object' ? { ...booking, ...(Array.isArray(booking.passengers) ? { passengers: booking.passengers.map(flightPublicPassenger) } : {}) } : booking;
+const flightStoredOrder = order => {
+ if (!order || typeof order !== 'object' || Array.isArray(order)) return order;
+ const safe = { ...order };
+ if (Array.isArray(safe.passengers)) safe.passengers = safe.passengers.map(flightPublicPassenger);
+ if (safe.booking) safe.booking = flightStoredBooking(safe.booking);
+ if (Array.isArray(safe.bookings)) safe.bookings = safe.bookings.map(flightStoredBooking);
+ return safe;
+};
 const flightPublicOrder = order => {
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
  return {
