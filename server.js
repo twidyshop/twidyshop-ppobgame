@@ -2479,7 +2479,7 @@ function flightRateLimit(name, maxRequests, windowMs) {
   return next();
  };
 }
-const flightPublicPassenger = passenger => ({ firstName: String(passenger?.firstName || passenger?.givenName || '').slice(0, 80), lastName: String(passenger?.lastName || passenger?.surname || '').slice(0, 80), passengerType: Number(passenger?.passengerType) || null });
+const flightPublicPassenger = passenger => ({ firstName: String(passenger?.firstName || passenger?.givenName || '').slice(0, 80), lastName: String(passenger?.lastName || passenger?.surname || '').slice(0, 80), passengerType: Number.isInteger(Number(passenger?.passengerType)) ? Number(passenger.passengerType) : null });
 const flightPublicOrder = order => {
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
  return {
