@@ -4,7 +4,9 @@
   "description": "Twidy Shop Auto-Sync Digiflazz + Midtrans for AWS",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/flights.js",
+    "test": "npm run check"
   },
   "dependencies": {
     "axios": "^1.6.0",
