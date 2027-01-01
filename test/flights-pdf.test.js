@@ -137,3 +137,8 @@ test('hotel refund status is only marked no-refund when provider explicitly repo
   assert.match(serverSource, /refunded != null && Number\.isFinite\(refunded\) && refunded === 0 \? 'NO_REFUND'/);
   assert.match(serverSource, /order\.refundStatus \|\| 'PENDING_VERIFICATION'/);
 });
+
+test('hotel cancellation estimate is unavailable when an applicable provider policy has no valid amount', () => {
+  assert.match(serverSource, /rawAmount===null\|\|rawAmount===undefined\|\|rawAmount===''\?NaN:Number\(rawAmount\)/);
+  assert.match(serverSource, /!Number\.isFinite\(amount\)\|\|amount<0\|\|String\(applicable\.currency\|\|currency\)/);
+});
