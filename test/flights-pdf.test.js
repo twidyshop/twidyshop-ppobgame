@@ -150,3 +150,9 @@ test('hotel cancellation public view and email use explicit, consistent refund l
   assert.match(serverSource, /PENDING_VERIFICATION:'Menunggu konfirmasi provider'/);
   assert.match(serverSource, /hotelRefundStatusLabel\(order\.refundStatus\|\|c\.refundStatus\)/);
 });
+
+test('hotel cancellation email can send a follow-up when provider refund status changes', () => {
+  assert.match(serverSource, /cancellationEmailLastRefundStatus/);
+  assert.match(serverSource, /previousRefundStatus===refundStatus/);
+  assert.match(serverSource, /'twidyshop-hotel-cancellation-'\+token\+'-'\+refundStatus/);
+});
