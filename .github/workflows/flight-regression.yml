@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'server.js'
+      - 'lib/**'
       - 'public/flights.js'
       - 'test/**'
       - 'package.json'
