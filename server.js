@@ -204,6 +204,7 @@ function createHotelInvoicePdf(order) {
 }
 const hotelInvoiceInFlight = new Set();
 const hotelCancellationInFlight = new Set();
+const hotelNullableAmount = value => { if (value === null || value === undefined || value === '') return null; const amount = Number(value); return Number.isFinite(amount) && amount >= 0 ? amount : null; };
 const hotelCancellationEmailInFlight = new Set();
 const hotelCancellationQuotes = new Map();
 async function sendHotelInvoiceEmail(order) {
@@ -323,7 +324,7 @@ function hotelOrderPublicView(order) {
             lastFreeCancellationDate: order.booking.lastFreeCancellationDate || order.booking.last_free_cancellation_date || null,
             cancelledAt: order.booking.cancelledAt || order.booking.cancelled_at || null,
             refundedAt: order.booking.refundedAt || order.booking.refunded_at || null,
-            amountRefunded: Number(order.booking.amountRefunded ?? order.booking.amount_refunded ?? order.cancellation?.refundAmount ?? 0),
+            amountRefunded: hotelNullableAmount(order.booking.amountRefunded ?? order.booking.amount_refunded ?? order.cancellation?.refundAmount),
             refundType: order.booking.refundType || order.booking.refund_type || order.cancellation?.refundType || null
         } : null,
         cancellation: order.cancellation ? {
@@ -2239,12 +2240,13 @@ app.post('/api/hotels/cancel/:token',async(req,res)=>{
    const verify=await axios.get(NUITEE_BOOK_BASE+'/bookings/'+encodeURIComponent(order.booking.bookingId),nuiteeRequestConfig(cfg.apiKey,20000));result={...result,...(verify.data?.data||verify.data||{})};resultStatus=String(result.status||'').toUpperCase().replace('CANCELED','CANCELLED');
   }
   if(!['CANCELLED','CANCELLED_WITH_CHARGES'].includes(resultStatus))return res.status(502).json({success:false,message:'Nuitee belum mengonfirmasi pembatalan. Status booking tidak diubah di TwidyShop; silakan periksa kembali beberapa saat lagi.'});
-  const fee=Number(result.cancellation_fee??result.cancellationFee??0),refund=Number(result.refund_amount??result.refundAmount??result.amountRefunded??result.amount_refunded??0);
+  const fee=hotelNullableAmount(result.cancellation_fee??result.cancellationFee),refund=hotelNullableAmount(result.refund_amount??result.refundAmount??result.amountRefunded??result.amount_refunded);
   order.booking={...order.booking,...result,status:resultStatus};order.status=resultStatus;
-  order.cancellation={status:resultStatus,cancellationFee:Number.isFinite(fee)?fee:0,refundAmount:Number.isFinite(refund)?refund:0,currency:String(result.currency||order.currency||'IDR'),
-   refundType:result.refundType||result.refund_type||(refund<=0?'none':refund>=Number(order.amount||0)?'full':'partial'),requestedAt:new Date().toISOString(),
-   cancelledAt:result.cancelledAt||result.cancelled_at||new Date().toISOString(),refundedAt:result.refundedAt||result.refunded_at||null};
-  order.refundStatus=refund>0?(order.cancellation.refundedAt?'REFUNDED':'PROCESSING'):'NO_REFUND';order.publicError=null;orders[index]=order;saveHotelOrders(orders);hotelCancellationQuotes.delete(quoteId);
+  const refundedAt=result.refundedAt||result.refunded_at||null;
+  order.cancellation={status:resultStatus,cancellationFee:fee,refundAmount:refund,currency:String(result.currency||order.currency||'IDR'),
+   refundType:result.refundType||result.refund_type||(refund===null?null:refund===0?'none':refund>=Number(order.amount||0)?'full':'partial'),requestedAt:new Date().toISOString(),
+   cancelledAt:result.cancelledAt||result.cancelled_at||new Date().toISOString(),refundedAt};
+  order.refundStatus=refundedAt?'REFUNDED':refund!==null&&refund>0?'PROCESSING':refund===0?'NO_REFUND':'PENDING_VERIFICATION';order.publicError=null;orders[index]=order;saveHotelOrders(orders);hotelCancellationQuotes.delete(quoteId);
   sendHotelCancellationEmail(order).catch(error=>console.warn('[Nuitee Hotel Cancellation Email]',error.message));
   return res.json({success:true,order:hotelOrderPublicView(order)});
  }catch(e){
@@ -2313,7 +2315,7 @@ app.get('/api/hotels/order/:token', async (req, res) => {
                         order.cancellation.refundedAt = refundedAt;
                         order.cancellation.refundType = booking.refundType || booking.refund_type || order.cancellation.refundType;
                     }
-                    order.refundStatus = refundedAt ? 'REFUNDED' : refunded != null && refunded > 0 ? 'PROCESSING' : feeRaw === 0 ? 'NO_REFUND' : (order.refundStatus || 'PENDING');
+                    order.refundStatus = refundedAt ? 'REFUNDED' : refunded != null && Number.isFinite(refunded) && refunded > 0 ? 'PROCESSING' : refunded != null && Number.isFinite(refunded) && refunded === 0 ? 'NO_REFUND' : (order.refundStatus || 'PENDING_VERIFICATION');
                 }
                 orders[index] = order; saveHotelOrders(orders);
                 if (order.status === 'CONFIRMED') await sendHotelInvoiceEmail(order);
