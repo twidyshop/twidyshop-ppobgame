@@ -74,3 +74,19 @@ test('invoice endpoint and confirmation email both use the shared PDF generator'
   assert.match(serverSource, /const pdf=createFlightTicketPdf\(order\)/);
   assert.match(serverSource, /attachments:\[\{filename,content:pdf\.toString\('base64'\)\}\]/);
 });
+
+
+test('confirmation email is guarded by confirmed status and a stable Resend idempotency key', () => {
+  assert.match(serverSource, /bookings\.every\(b=>String\(b\.status\|\|b\.bookingStatus\|\|''\)\.toUpperCase\(\)==='CONFIRMED'\)/);
+  assert.match(serverSource, /Idempotency-Key':\s*'twidyshop-flight-pdf-v3-'\+token/);
+  assert.match(serverSource, /order\.flightEmailSentAt=new Date\(\)\.toISOString\(\);order\.flightEmailType='twidyshop-pdf-v3'/);
+  assert.match(serverSource, /order\.flightEmailSentAt&&order\.flightEmailType==='twidyshop-pdf-v3'/);
+});
+
+test('booking recovery reuses the original payment and prebook identifiers with bounded retries', () => {
+  assert.match(serverSource, /prebookId:order\.prebookId,payment:\{method:'TRANSACTION_ID',transactionId:order\.transactionId\},clientReference:order\.orderId/);
+  assert.match(serverSource, /attempts<30/);
+  assert.match(serverSource, /Date\.now\(\)-lastAttempt>=60\*1000/);
+  assert.match(serverSource, /\['BOOKING_REQUESTED','BOOKING_CHECK_REQUIRED'\]/);
+  assert.doesNotMatch(serverSource, /recovery[\s\S]{0,1200}\/flights\/prebooks/);
+});
