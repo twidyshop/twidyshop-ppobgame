@@ -139,6 +139,35 @@
             box-shadow: none !important;
         }
 
+        /* Flight Payment SDK Pay button - match the hotel payment CTA */
+        #flightPaymentElement .lp-submit-button {
+            display: block !important;
+            width: 100% !important;
+            min-height: 50px !important;
+            margin: 16px 0 0 !important;
+            padding: 14px 20px !important;
+            border: 0 !important;
+            border-radius: 12px !important;
+            background: linear-gradient(135deg, #7dd3fc, #38bdf8) !important;
+            color: #082f49 !important;
+            font-family: 'Inter', sans-serif !important;
+            font-size: 15px !important;
+            font-weight: 800 !important;
+            line-height: 1.3 !important;
+            text-align: center !important;
+            box-shadow: 0 6px 18px rgba(56, 189, 248, .2) !important;
+            cursor: pointer !important;
+            transition: transform .18s ease, box-shadow .18s ease, filter .18s ease !important;
+        }
+        #flightPaymentElement .lp-submit-button:hover:not(:disabled) {
+            filter: brightness(1.07) !important;
+            transform: translateY(-1px) !important;
+            box-shadow: 0 9px 22px rgba(56, 189, 248, .3) !important;
+        }
+        #flightPaymentElement .lp-submit-button:active:not(:disabled) { transform: translateY(0) !important; }
+        #flightPaymentElement .lp-submit-button:focus-visible { outline: 3px solid rgba(125, 211, 252, .45) !important; outline-offset: 3px !important; }
+        #flightPaymentElement .lp-submit-button:disabled { opacity: .55 !important; cursor: not-allowed !important; box-shadow: none !important; }
+
     
         #flightsLayout input[type="date"]::-webkit-datetime-edit,
         #flightsLayout input[type="date"]::-webkit-datetime-edit-fields-wrapper,
