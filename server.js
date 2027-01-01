@@ -856,9 +856,11 @@ function detectHaybiProduct(product) {
     ].filter(Boolean).join(' ').toUpperCase();
     const explicitlyPulsa = /\bPULSA\b/.test(categoryText);
     const packageSignal = /\b(?:DATA|PAKET|INTERNET|KUOTA|COMBO|UNLIMITED|OMG|FREEDOM|YELLOW|HOTROD|AIGO|XTRA|HAPPY|HARIAN|MINGGUAN|BULANAN)\b|\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/.test(categoryText);
-    // Paket data selalu diprioritaskan; hanya produk yang jelas bertanda PULSA boleh masuk kategori pulsa.
+    const nonPulsaService = /\b(?:MASA\s*AKTIF|PERPANJANGAN|VOUCHER|KARTU\s*PERDANA|STARTER\s*PACK|SMS|TELEPON|NELPON|ROAMING|TRANSFER\s*PULSA|PULSA\s*TRANSFER)\b/.test(categoryText);
+    // Allow only regular airtime top-ups. A product mentioning PULSA is not enough:
+    // reject validity extensions, vouchers, starter cards and other telecom services.
     if (operator && packageSignal) return { sku, name, brand: operator.brand, productType: 'data' };
-    if (operator && explicitlyPulsa && operator.brand !== 'Tri') return { sku, name, brand: operator.brand, productType: 'pulsa' };
+    if (operator && explicitlyPulsa && !nonPulsaService && operator.brand !== 'Tri') return { sku, name, brand: operator.brand, productType: 'pulsa' };
     return null;
 }
 
@@ -969,7 +971,8 @@ function isNonTriPulsaProduct(product) {
         product?.category_name, product?.kategori, product?.type, product?.tipe, product?.jenis
     ].filter(Boolean).join(' ').toUpperCase();
     const packageSignal = /\b(?:DATA|PAKET|INTERNET|KUOTA|COMBO|UNLIMITED|OMG|FREEDOM|YELLOW|HOTROD|AIGO|XTRA|HAPPY|HARIAN|MINGGUAN|BULANAN)\b|\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/.test(descriptor);
-    return !packageSignal && /\bPULSA\b/.test(descriptor) &&
+    const nonPulsaService = /\b(?:MASA\s*AKTIF|PERPANJANGAN|VOUCHER|KARTU\s*PERDANA|STARTER\s*PACK|SMS|TELEPON|NELPON|ROAMING|TRANSFER\s*PULSA|PULSA\s*TRANSFER)\b/.test(descriptor);
+    return !packageSignal && !nonPulsaService && /\bPULSA\b/.test(descriptor) &&
         /TELKOMSEL|\bTSEL\b|INDOSAT|\bISAT\b|\bIM3\b|\bAXIS\b|SMARTFREN|\bXL\b|XL[\s_-]*AXIATA|BY[\s._-]*U|\bBYU\b/i.test(descriptor);
 }
 function isDigiflazzGameProduct(product) {
