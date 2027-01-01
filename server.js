@@ -2684,8 +2684,8 @@ app.post('/api/flights/complete',flightRateLimit('complete',12,60*1000),async(re
   return res.status(order.status==='CONFIRMED'?200:202).json({success:order.status==='CONFIRMED',order:flightPublicOrder(order)});
  }catch(error){
   const detail=error.response?.data?.error?.message||error.response?.data?.message||error.response?.data?.error?.description;
-  order.paymentStatus='PAID';order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Pembayaran telah diproses, tetapi konfirmasi tiket belum diterima. Simpan Order ID dan hubungi bantuan TwidyShop.';
-  order.bookingError=String(detail||error.message).slice(0,500);orders[index]=order;saveFlightOrders(orders);
+  order.paymentStatus='VERIFY_REQUIRED';order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Status pembayaran atau booking belum dapat diverifikasi oleh Nuitee. Jangan lakukan pembayaran ulang. Simpan Order ID dan hubungi bantuan TwidyShop.';
+  order.paymentVerificationRequired=true;order.bookingError=String(detail||error.message).slice(0,500);orders[index]=order;saveFlightOrders(orders);
   console.error('[Nuitee Flights Book]',error.response?.status||'',detail||error.message);
   return res.status(202).json({success:false,message:order.publicMessage,order:flightPublicOrder(order)});
  }finally{flightBookingInFlight.delete(token);}
