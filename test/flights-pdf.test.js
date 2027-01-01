@@ -90,3 +90,13 @@ test('booking recovery reuses the original payment and prebook identifiers with 
   assert.match(serverSource, /\['BOOKING_REQUESTED','BOOKING_CHECK_REQUIRED'\]/);
   assert.doesNotMatch(serverSource, /recovery[\s\S]{0,1200}\/flights\/prebooks/);
 });
+
+
+test('next successful flight-order write scrubs legacy passenger identity documents', () => {
+  assert.match(serverSource, /const flightStoredOrder = order =>/);
+  assert.match(serverSource, /safe\.passengers = safe\.passengers\.map\(flightPublicPassenger\)/);
+  assert.match(serverSource, /safe\.booking = flightStoredBooking\(safe\.booking\)/);
+  assert.match(serverSource, /safe\.bookings = safe\.bookings\.map\(flightStoredBooking\)/);
+  assert.match(serverSource, /data\.slice\(-3000\)\.map\(flightStoredOrder\)/);
+  assert.match(serverSource, /const flightPublicPassenger = passenger => \(\{ firstName:.*lastName:.*passengerType:/);
+});
