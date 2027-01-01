@@ -2338,7 +2338,7 @@ app.get('/api/flights/config',(req,res)=>{
  const cfg=getNuiteeFlightsConfig();res.setHeader('Cache-Control','no-store');
  res.json({enabled:Boolean(cfg),environment:cfg?.environment||'not_configured'});
 });
-app.post('/api/flights/search',async(req,res)=>{
+app.post('/api/flights/search',flightRateLimit('search',30,60*1000),async(req,res)=>{
  const cfg=getNuiteeFlightsConfig();
  if(!cfg)return res.status(503).json({success:false,message:'Pencarian pesawat belum dikonfigurasi. Periksa NUITEE_FLIGHTS_API_KEY dan NUITEE_FLIGHTS_ENV.'});
  const raw=Array.isArray(req.body?.legs)?req.body.legs:[];
@@ -2415,7 +2415,7 @@ app.post('/api/flights/search',async(req,res)=>{
   return res.status(502).json({success:false,message:detail||'Pencarian penerbangan sedang bermasalah. Silakan coba lagi.'});
  }
 });
-app.post('/api/flights/verify',async(req,res)=>{
+app.post('/api/flights/verify',flightRateLimit('verify',30,60*1000),async(req,res)=>{
  const cfg=getNuiteeFlightsConfig();
  if(!cfg)return res.status(503).json({success:false,message:'Verifikasi penerbangan belum dikonfigurasi.'});
  const offerId=String(req.body?.offerId||'').trim(),sessionId=String(req.body?.sessionId||'').trim();
@@ -2459,6 +2459,26 @@ const flightPublicTicketData = value => {
  return Object.keys(safe).length ? safe : null;
 };
 const flightBookingInFlight = new Set();
+const flightRateBuckets = new Map();
+function flightRateLimit(name, maxRequests, windowMs) {
+ return (req, res, next) => {
+  const ip = String(req.ip || req.socket?.remoteAddress || '').trim();
+  if (!ip) return res.status(503).json({ success: false, message: 'Koneksi tidak dapat diverifikasi. Coba lagi.' });
+  const now = Date.now(), key = name + ':' + ip;
+  let bucket = flightRateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) bucket = { count: 0, resetAt: now + windowMs };
+  if (bucket.count >= maxRequests) {
+   res.setHeader('Retry-After', String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
+   return res.status(429).json({ success: false, message: 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.' });
+  }
+  bucket.count += 1;
+  flightRateBuckets.set(key, bucket);
+  if (flightRateBuckets.size > 5000) {
+   for (const [entry, value] of flightRateBuckets) if (value.resetAt <= now) flightRateBuckets.delete(entry);
+  }
+  return next();
+ };
+}
 const flightPublicPassenger = passenger => ({ firstName: String(passenger?.firstName || passenger?.givenName || '').slice(0, 80), lastName: String(passenger?.lastName || passenger?.surname || '').slice(0, 80), passengerType: Number(passenger?.passengerType) || null });
 const flightPublicOrder = order => {
  const bookings=Array.isArray(order.bookings)&&order.bookings.length?order.bookings:(order.booking?[order.booking]:[]);
@@ -2481,7 +2501,7 @@ const flightPublicOrder = order => {
   message: order.publicMessage || null
  };
 };
-app.post('/api/flights/prebook', async (req,res) => {
+app.post('/api/flights/prebook', flightRateLimit('prebook',6,10*60*1000), async (req,res) => {
  const cfg=getNuiteeFlightsConfig();
  if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
  const offerId=String(req.body?.offerId||'').trim(),sessionId=String(req.body?.sessionId||'').trim();
@@ -2633,7 +2653,7 @@ async function sendFlightConfirmationEmail(order,orders,index){
  try{const pdf=createFlightTicketPdf(order),filename='Dokumen-Tiket-'+String(order.orderId||'TwidyShop').replace(/[^A-Za-z0-9-]/g,'')+'.pdf';await axios.post('https://api.resend.com/emails',{from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Dokumen tiket penerbangan - '+String(order.orderId||''),html,attachments:[{filename,content:pdf.toString('base64')}]},{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-flight-pdf-v3-'+token},timeout:25000});order.flightEmailSentAt=new Date().toISOString();order.flightEmailType='twidyshop-pdf-v3';orders[index]=order;saveFlightOrders(orders);return true;}catch(error){console.error('[Resend Flight PDF]',order.orderId,error.response?.data||error.message);return false;}
 }
 
-app.post('/api/flights/complete',async(req,res)=>{
+app.post('/api/flights/complete',flightRateLimit('complete',12,60*1000),async(req,res)=>{
  const cfg=getNuiteeFlightsConfig();if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
  const token=String(req.body?.orderToken||'').toLowerCase(),transactionId=String(req.body?.transactionId||''),prebookId=String(req.body?.prebookId||'');
  if(!/^[a-f0-9]{48}$/.test(token)||!transactionId||!prebookId)return res.status(400).json({success:false,message:'Referensi pembayaran tidak valid.'});
@@ -2670,7 +2690,7 @@ app.post('/api/flights/complete',async(req,res)=>{
   return res.status(202).json({success:false,message:order.publicMessage,order:flightPublicOrder(order)});
  }finally{flightBookingInFlight.delete(token);}
 });
-app.get('/api/flights/order/:token', async (req,res)=>{
+app.get('/api/flights/order/:token', flightRateLimit('order-status',30,60*1000), async (req,res)=>{
  const token=String(req.params.token||'').toLowerCase();if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan tidak ditemukan.'});
  const order=orders[index],cfg=getNuiteeFlightsConfig();
@@ -2696,7 +2716,7 @@ app.get('/api/flights/order/:token', async (req,res)=>{
 });
 
 
-app.get('/api/flights/ticket-info/:token', async (req,res)=>{
+app.get('/api/flights/ticket-info/:token', flightRateLimit('ticket-info',10,60*1000), async (req,res)=>{
  const token=String(req.params.token||'').toLowerCase();
  if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);
