@@ -142,3 +142,11 @@ test('hotel cancellation estimate is unavailable when an applicable provider pol
   assert.match(serverSource, /rawAmount===null\|\|rawAmount===undefined\|\|rawAmount===''\?NaN:Number\(rawAmount\)/);
   assert.match(serverSource, /!Number\.isFinite\(amount\)\|\|amount<0\|\|String\(applicable\.currency\|\|currency\)/);
 });
+
+test('hotel cancellation public view and email use explicit, consistent refund labels and nullable amounts', () => {
+  assert.match(serverSource, /cancellationFee: hotelNullableAmount\(order\.cancellation\.cancellationFee\)/);
+  assert.match(serverSource, /refundAmount: hotelNullableAmount\(order\.cancellation\.refundAmount\)/);
+  assert.match(serverSource, /function hotelRefundStatusLabel\(status\)/);
+  assert.match(serverSource, /PENDING_VERIFICATION:'Menunggu konfirmasi provider'/);
+  assert.match(serverSource, /hotelRefundStatusLabel\(order\.refundStatus\|\|c\.refundStatus\)/);
+});
