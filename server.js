@@ -254,17 +254,19 @@ function hotelRefundStatusLabel(status) {
 
 async function sendHotelCancellationEmail(order) {
  const key=process.env.RESEND_API_KEY,email=String(order?.holder?.email||'').trim().toLowerCase(),token=String(order?.token||'');
- if(!key||!token||!order?.cancellation||order.cancellationEmailSentAt||hotelCancellationEmailInFlight.has(token)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
+ const refundStatus=String(order?.refundStatus||order?.cancellation?.refundStatus||'PENDING_VERIFICATION').toUpperCase();
+ const previousRefundStatus=String(order?.cancellationEmailLastRefundStatus||'').toUpperCase();
+ if(!key||!token||!order?.cancellation||(order.cancellationEmailSentAt&&(!previousRefundStatus||previousRefundStatus===refundStatus))||hotelCancellationEmailInFlight.has(token)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
  hotelCancellationEmailInFlight.add(token);
  const esc=v=>String(v??'-').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const c=order.cancellation,currency=c.currency||order.currency||'IDR',invoiceNo='TSH-'+token.slice(0,12).toUpperCase();
  try{
   await axios.post('https://api.resend.com/emails',{
-   from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Pembatalan Hotel TwidyShop - '+invoiceNo,
+   from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:(order.cancellationEmailSentAt?'Pembaruan refund Hotel TwidyShop - ':'Pembatalan Hotel TwidyShop - ')+invoiceNo,
    html:'<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;padding:24px;color:#1f2937;background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px"><div style="text-align:center;font-size:24px;font-weight:900;color:#2563eb">TWIDY SHOP</div><h2 style="text-align:center">PEMBATALAN RESERVASI</h2><p>Reservasi hotel Anda telah dibatalkan dan dikonfirmasi oleh Nuitee.</p><div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:18px"><p><b>Hotel:</b> '+esc(order.hotel?.name)+'<br><b>Booking ID:</b> '+esc(order.booking?.bookingId)+'<br><b>Check-in:</b> '+esc(order.stay?.checkin)+'<br><b>Check-out:</b> '+esc(order.stay?.checkout)+'<br><b>Status:</b> '+esc(c.status)+'</p><hr><p><b>Biaya pembatalan:</b> '+esc(c.cancellationFee==null?'Belum tersedia':currency+' '+Number(c.cancellationFee).toLocaleString('id-ID'))+'<br><b>Refund menurut Nuitee:</b> '+esc(c.refundAmount==null?'Belum tersedia':currency+' '+Number(c.refundAmount).toLocaleString('id-ID'))+'<br><b>Status refund:</b> '+esc(hotelRefundStatusLabel(order.refundStatus||c.refundStatus))+'</p></div><p style="font-size:12px;color:#64748b;line-height:1.6">Jika ada pengembalian dana, Nuitee memprosesnya melalui metode pembayaran awal. Waktu dana terlihat kembali bergantung pada Stripe dan bank/penerbit metode pembayaran.</p><p style="font-size:12px;color:#64748b;text-align:center">Bantuan: twidy@outlook.jp · 628970108026</p></div>'
-  },{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-hotel-cancellation-'+token},timeout:20000});
+  },{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-hotel-cancellation-'+token+'-'+refundStatus},timeout:20000});
   const latest=readHotelOrders(),saved=latest.find(x=>x.token===token);
-  if(saved&&!saved.cancellationEmailSentAt){saved.cancellationEmailSentAt=new Date().toISOString();saveHotelOrders(latest);order.cancellationEmailSentAt=saved.cancellationEmailSentAt;}
+  if(saved){saved.cancellationEmailSentAt=new Date().toISOString();saved.cancellationEmailLastRefundStatus=refundStatus;saveHotelOrders(latest);order.cancellationEmailSentAt=saved.cancellationEmailSentAt;order.cancellationEmailLastRefundStatus=refundStatus;}
   return true;
  }catch(error){console.error('[Nuitee Hotel Cancellation Email]',token,error.response?.data||error.message);return false;}
  finally{hotelCancellationEmailInFlight.delete(token);}
