@@ -2593,13 +2593,12 @@ function createFlightTicketPdf(order){
   unique.forEach((s,i)=>{
    const from=get(s.originCode,s.origin?.code,s.originIata,code(s.origin)),to=get(s.destinationCode,s.destination?.code,s.destinationIata,code(s.destination));
    const fromName=get(s.originName,airportName(s.origin),''),toName=get(s.destinationName,airportName(s.destination),'');
-   box(34,y,527,142,'0.985 0.99 1');rect(34,y,5,142,'0.05 0.52 0.88');
-   txt(52,y+14,10,i===0?'PENERBANGAN':'SEGMEN / PENERBANGAN '+(i+1),true,'0.05 0.40 0.72');
-   txt(52,y+37,18,String(from),true);txt(242,y+42,13,'---->');txt(330,y+37,18,String(to),true);
-   txt(52,y+65,9,String(fromName).slice(0,42));txt(330,y+65,9,String(toName).slice(0,42));
-   txt(52,y+91,9,'BERANGKAT  '+date(dep(s)));txt(330,y+91,9,'TIBA  '+date(arr(s)));
-   txt(52,y+116,9,String(airlineName(s))+'  '+String(flightNo(s)),true);
-   y+=154;
+   box(34,y,527,78,'0.985 0.99 1');rect(34,y,5,78,'0.05 0.52 0.88');
+   txt(52,y+7,8,(i===0?'PENERBANGAN':'SEGMEN '+(i+1))+'  |  '+String(airlineName(s))+'  '+String(flightNo(s)),true,'0.05 0.40 0.72');
+   txt(52,y+24,15,String(from),true);txt(242,y+27,11,'---->');txt(330,y+24,15,String(to),true);
+   txt(52,y+43,7,String(fromName).slice(0,42));txt(330,y+43,7,String(toName).slice(0,42));
+   txt(52,y+58,7,'BERANGKAT  '+date(dep(s)).slice(0,27));txt(330,y+58,7,'TIBA  '+date(arr(s)).slice(0,27));
+   y+=86;
   });
   if(!unique.length){box(34,y,527,80);txt(50,y+20,11,'Rincian segmen belum tersedia dari data booking Nuitee.',true);y+=94;}
   const paxRows=Math.ceil(pax.length/2),paxBoxH=Math.max(76,38+paxRows*14),paxTop=Math.min(y,Math.max(169,676-paxBoxH));
