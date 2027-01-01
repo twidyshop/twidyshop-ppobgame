@@ -2459,6 +2459,33 @@ const flightPublicTicketData = value => {
  return Object.keys(safe).length ? safe : null;
 };
 const flightBookingInFlight = new Set();
+// Serialize flight-order read/modify/write requests within this Node process.
+let flightStorageQueue = Promise.resolve();
+let flightStoragePending = 0;
+function flightStorageSerial(req, res, next) {
+ if (flightStoragePending >= 100) return res.status(503).json({success:false,message:'Layanan pemesanan sedang sibuk. Coba lagi sebentar.'});
+ flightStoragePending += 1;
+ const previous = flightStorageQueue;
+ let release;
+ flightStorageQueue = new Promise(resolve => { release = resolve; });
+ previous.then(() => {
+  let finished = false;
+  const done = () => {
+   if (finished) return;
+   finished = true;
+   flightStoragePending = Math.max(0, flightStoragePending - 1);
+   release();
+  };
+  res.once('finish', done);
+  res.once('close', done);
+  if (res.destroyed || res.writableEnded) return done();
+  try { next(); } catch (error) { done(); next(error); }
+ }).catch(error => {
+  flightStoragePending = Math.max(0, flightStoragePending - 1);
+  release();
+  next(error);
+ });
+}
 const flightRateBuckets = new Map();
 function flightRateLimit(name, maxRequests, windowMs) {
  return (req, res, next) => {
@@ -2501,7 +2528,7 @@ const flightPublicOrder = order => {
   message: order.publicMessage || null
  };
 };
-app.post('/api/flights/prebook', flightRateLimit('prebook',6,10*60*1000), async (req,res) => {
+app.post('/api/flights/prebook', flightRateLimit('prebook',6,10*60*1000), flightStorageSerial, async (req,res) => {
  const cfg=getNuiteeFlightsConfig();
  if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
  const offerId=String(req.body?.offerId||'').trim(),sessionId=String(req.body?.sessionId||'').trim();
@@ -2653,7 +2680,7 @@ async function sendFlightConfirmationEmail(order,orders,index){
  try{const pdf=createFlightTicketPdf(order),filename='Dokumen-Tiket-'+String(order.orderId||'TwidyShop').replace(/[^A-Za-z0-9-]/g,'')+'.pdf';await axios.post('https://api.resend.com/emails',{from:'Twidy Shop <noreply@twidyshop.my.id>',to:email,subject:'Dokumen tiket penerbangan - '+String(order.orderId||''),html,attachments:[{filename,content:pdf.toString('base64')}]},{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'twidyshop-flight-pdf-v3-'+token},timeout:25000});order.flightEmailSentAt=new Date().toISOString();order.flightEmailType='twidyshop-pdf-v3';orders[index]=order;saveFlightOrders(orders);return true;}catch(error){console.error('[Resend Flight PDF]',order.orderId,error.response?.data||error.message);return false;}
 }
 
-app.post('/api/flights/complete',flightRateLimit('complete',12,60*1000),async(req,res)=>{
+app.post('/api/flights/complete',flightRateLimit('complete',12,60*1000),flightStorageSerial,async(req,res)=>{
  const cfg=getNuiteeFlightsConfig();if(!cfg)return res.status(503).json({success:false,message:'Booking pesawat belum dikonfigurasi.'});
  const token=String(req.body?.orderToken||'').toLowerCase(),transactionId=String(req.body?.transactionId||''),prebookId=String(req.body?.prebookId||'');
  if(!/^[a-f0-9]{48}$/.test(token)||!transactionId||!prebookId)return res.status(400).json({success:false,message:'Referensi pembayaran tidak valid.'});
@@ -2690,7 +2717,7 @@ app.post('/api/flights/complete',flightRateLimit('complete',12,60*1000),async(re
   return res.status(202).json({success:false,message:order.publicMessage,order:flightPublicOrder(order)});
  }finally{flightBookingInFlight.delete(token);}
 });
-app.get('/api/flights/order/:token', flightRateLimit('order-status',30,60*1000), async (req,res)=>{
+app.get('/api/flights/order/:token', flightRateLimit('order-status',30,60*1000), flightStorageSerial, async (req,res)=>{
  const token=String(req.params.token||'').toLowerCase();if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);if(index<0)return res.status(404).json({success:false,message:'Pesanan tidak ditemukan.'});
  const order=orders[index],cfg=getNuiteeFlightsConfig();
@@ -2754,7 +2781,7 @@ app.get('/api/flights/order/:token', flightRateLimit('order-status',30,60*1000),
 });
 
 
-app.get('/api/flights/ticket-info/:token', flightRateLimit('ticket-info',10,60*1000), async (req,res)=>{
+app.get('/api/flights/ticket-info/:token', flightRateLimit('ticket-info',10,60*1000), flightStorageSerial, async (req,res)=>{
  const token=String(req.params.token||'').toLowerCase();
  if(!/^[a-f0-9]{48}$/.test(token))return res.status(400).json({success:false,message:'Referensi pesanan tidak valid.'});
  const orders=readFlightOrders(),index=orders.findIndex(x=>x.token===token);
