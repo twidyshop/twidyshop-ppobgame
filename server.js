@@ -256,7 +256,7 @@ async function sendHotelCancellationEmail(order) {
  const key=process.env.RESEND_API_KEY,email=String(order?.holder?.email||'').trim().toLowerCase(),token=String(order?.token||'');
  const refundStatus=String(order?.refundStatus||order?.cancellation?.refundStatus||'PENDING_VERIFICATION').toUpperCase();
  const previousRefundStatus=String(order?.cancellationEmailLastRefundStatus||'').toUpperCase();
- if(!key||!token||!order?.cancellation||(order.cancellationEmailSentAt&&(!previousRefundStatus||previousRefundStatus===refundStatus))||hotelCancellationEmailInFlight.has(token)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
+ if(!key||!token||!order?.cancellation||(order.cancellationEmailSentAt&&previousRefundStatus===refundStatus)||hotelCancellationEmailInFlight.has(token)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return false;
  hotelCancellationEmailInFlight.add(token);
  const esc=v=>String(v??'-').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const c=order.cancellation,currency=c.currency||order.currency||'IDR',invoiceNo='TSH-'+token.slice(0,12).toUpperCase();
