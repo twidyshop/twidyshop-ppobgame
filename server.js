@@ -2549,7 +2549,7 @@ app.post('/api/flights/prebook', flightRateLimit('prebook',6,10*60*1000), flight
   ...(p.documentIssueCountry?{documentIssueCountry:String(p.documentIssueCountry).toUpperCase()}:{}),...(p.documentExpiry?{documentExpiry:String(p.documentExpiry)}:{})
  }));
  const validDate=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;};
- if(!offerId||offerId.length>5000||sessionId.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!firstName||!lastName||phoneCountryCode.length<1||phoneNumber.length<6||!cleanPassengers.length||cleanPassengers.some(p=>![0,1,2].includes(p.passengerType)||!p.firstName||!p.lastName||!validDate(p.birthday)||!['M','F'].includes(p.gender)||!/^[A-Z]{2}$/.test(p.nationality)||(p.nationality==='ID'&&!/^\d{16}$/.test(p.nik))||(p.nik&&!/^\d{16}$/.test(p.nik))||(p.documentExpiry&&!validDate(p.documentExpiry))||(p.documentNumber&&(!p.documentType||!p.documentIssueCountry||! /^[A-Z]{2}$/.test(p.documentIssueCountry)||!p.documentExpiry||!validDate(p.documentExpiry)))||(p.documentType&&!p.documentNumber))){
+ if(!offerId||offerId.length>5000||sessionId.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!firstName||!lastName||phoneCountryCode.length<1||phoneNumber.length<6||!cleanPassengers.length||cleanPassengers.some(p=>![0,1,2].includes(p.passengerType)||!p.firstName||!p.lastName||!validDate(p.birthday)||!['M','F'].includes(p.gender)||!/^[A-Z]{2}$/.test(p.nationality)||(p.nationality==='ID'&&!/^\d{16}$/.test(p.nik))||(p.nik&&!/^\d{16}$/.test(p.nik))||(p.documentExpiry&&!validDate(p.documentExpiry))||(p.documentNumber&&(!p.documentType||!p.documentIssueCountry||! /^[A-Z]{2}$/.test(p.documentIssueCountry)||!p.documentExpiry||!validDate(p.documentExpiry)||Date.parse(p.documentExpiry+'T23:59:59Z')<=Date.now()))||(p.documentType&&!p.documentNumber))){
   return res.status(400).json({success:false,message:'Periksa data kontak dan seluruh data penumpang. Tanggal lahir, jenis kelamin, kewarganegaraan, serta dokumen perjalanan wajib lengkap.'});
  }
  try{
@@ -2750,7 +2750,7 @@ app.get('/api/flights/order/:token', flightRateLimit('order-status',30,60*1000),
     if(states.every(state=>state==='CONFIRMED')){order.status='CONFIRMED';order.publicMessage='Seluruh tiket berhasil dikonfirmasi oleh Nuitee.';}
     else if(states.some(state=>['CREATED','PENDING','PENDING_CONFIRMATION'].includes(state))){order.status='PENDING_CONFIRMATION';order.publicMessage='Pembayaran diterima. Tiket masih menunggu konfirmasi maskapai.';}
     else{order.status='BOOKING_CHECK_REQUIRED';order.publicMessage='Nuitee mengembalikan booking yang perlu diperiksa.';}
-    order.completedAt=new Date().toISOString();order.bookingError=null;
+    order.completedAt=new Date().toISOString();order.bookingError=null;if(order.status==='CONFIRMED')await sendFlightConfirmationEmail(order,orders,index);
    }catch(recoveryError){
     const detail=recoveryError.response?.data?.error?.message||recoveryError.response?.data?.message||recoveryError.message;
     order.status='BOOKING_CHECK_REQUIRED';
