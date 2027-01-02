@@ -65,17 +65,17 @@ async function showCatalog(chatId, category) {
     for (const p of matches) {
       const brand = String(p.brand || 'Produk').trim();
       if (!grouped.has(brand)) grouped.set(brand, []);
-      if (grouped.get(brand).length < 5) grouped.get(brand).push(p);
+      if (grouped.get(brand).length < 3) grouped.get(brand).push(p);
     }
     let lines = [ '<b>' + labels[category] + ' — Katalog TwidyShop</b>', '' ];
     for (const [brand, items] of grouped) {
-      lines.push('<b>' + escapeHtml(brand) + '</b>');
-      for (const p of items) lines.push('• ' + escapeHtml(String(p.product_name || p.name || 'Produk')) + ' — <b>' + formatRupiah(p.price) + '</b>');
-      lines.push('');
+      const section = ['<b>' + escapeHtml(brand) + '</b>', ...items.map(p => '• ' + escapeHtml(String(p.product_name || p.name || 'Produk')) + ' — <b>' + formatRupiah(p.price) + '</b>'), ''];
+      if (lines.join('\\n').length + section.join('\\n').length > 3300) break;
+      lines.push(...section);
     }
     if (!grouped.size) lines.push('Produk sedang tidak tersedia. Silakan cek kembali di website.');
     lines.push('Harga dapat berubah mengikuti pricelist resmi. Lanjutkan pemesanan melalui website TwidyShop.');
-    await call('sendMessage', { chat_id: chatId, text: lines.join('\\n').slice(0, 3900), parse_mode: 'HTML',
+    await call('sendMessage', { chat_id: chatId, text: lines.join('\\n'), parse_mode: 'HTML',
       reply_markup: { inline_keyboard: [[{ text: '🛒 Beli di Website TwidyShop', url: SITE }], [{ text: '⬅️ Menu Utama', callback_data: 'menu' }]] } });
   } catch (error) {
     console.error('[Telegram Bot] Gagal memuat katalog:', error.message);
