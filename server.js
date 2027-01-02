@@ -401,7 +401,15 @@ function checkoutAbuseGuard(req, res, next) {
     const ip = String(req.ip || req.socket?.remoteAddress || '').trim();
     if (!ip) return res.status(503).json({ message: 'Checkout tidak dapat memverifikasi koneksi. Silakan coba lagi.' });
 
-    const key = checkoutAbuseKey(ip);
+    const telegramChatId = String(req.body?.telegramChatId || '').trim();
+    const expectedTelegramAuth = process.env.TELEGRAM_BOT_TOKEN
+        ? crypto.createHmac('sha256', process.env.TELEGRAM_BOT_TOKEN).update('twidyshop-telegram-checkout-v1').digest('hex')
+        : '';
+    const suppliedTelegramAuth = String(req.headers['x-twidy-telegram-auth'] || '');
+    const isTelegramCheckout = Boolean(telegramChatId && /^-?\\d{1,24}$/.test(telegramChatId) &&
+        expectedTelegramAuth && suppliedTelegramAuth.length === expectedTelegramAuth.length &&
+        crypto.timingSafeEqual(Buffer.from(suppliedTelegramAuth), Buffer.from(expectedTelegramAuth)));
+    const key = checkoutAbuseKey(isTelegramCheckout ? 'telegram:' + telegramChatId : ip);
     const now = Date.now();
     const rateWindowMs = 10 * 60 * 1000;
     const activeWindowMs = 15 * 60 * 1000;
@@ -1718,7 +1726,12 @@ app.post('/api/checkout', checkoutAbuseGuard, async (req, res) => {
       is_digital: isDigital === true, is_pasca: isPasca === true, download_url: '', cart_items: finalCartItems,
       payment_type: directQrisEnabled ? 'qris' : 'snap',
       midtrans_transaction_id: paymentResponse.transaction_id || '',
-      checkout_ip_hash: checkoutAbuseKey(req.ip || req.socket?.remoteAddress || ''),
+      checkout_ip_hash: checkoutAbuseKey(
+        req.body?.telegramChatId && String(req.headers['x-twidy-telegram-auth'] || '') &&
+        process.env.TELEGRAM_BOT_TOKEN &&
+        String(req.headers['x-twidy-telegram-auth']) === crypto.createHmac('sha256', process.env.TELEGRAM_BOT_TOKEN).update('twidyshop-telegram-checkout-v1').digest('hex')
+          ? 'telegram:' + String(req.body.telegramChatId) : (req.ip || req.socket?.remoteAddress || '')
+      ),
       payment_status: String(paymentResponse.transaction_status || 'pending').toLowerCase(),
       created_at: new Date().toISOString()
     });
