@@ -60,22 +60,27 @@ async function loadCategoryProducts(category) {
   }).sort((a,b) => String(a.brand || '').localeCompare(String(b.brand || ''), 'id') || Number(a.price || 0) - Number(b.price || 0));
 }
 
+function getBrandList(products) {
+  return [...new Set(products.map(p => String(p.brand || 'Produk').trim()).filter(Boolean))]
+    .sort((a,b) => a.localeCompare(b, 'id'));
+}
+
 async function showBrandMenu(chatId, category, editMessageId = null) {
-  const labels = { emoney: '💳 E-WALLET' };
+  const labels = { game: '🎮 GAME', pulsa: '📱 PULSA & PAKET DATA', emoney: '💳 E-WALLET', pln: '⚡ TOKEN PLN' };
   try {
     const matches = await loadCategoryProducts(category);
-    const brands = [...new Set(matches.map(p => String(p.brand || 'Produk').trim()).filter(Boolean))];
+    const brands = getBrandList(matches);
     const keyboard = [];
     for (let i = 0; i < brands.length; i += 2) {
       keyboard.push(brands.slice(i, i + 2).map(brand => ({
         text: brand,
-        callback_data: 'brand:' + category + ':' + encodeURIComponent(brand).slice(0, 45)
+        callback_data: 'brand:' + category + ':' + (i + (brand === brands[i] ? 0 : 1))
       })));
     }
     keyboard.push([{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]);
     const payload = {
       chat_id: chatId,
-      text: '✨ <b>TWIDYSHOP</b>\n<b>' + labels[category] + '</b>\n\nPilih jenis e-wallet yang ingin dilihat:\n\n📦 <b>' + matches.length + ' produk tersedia</b>',
+      text: '✨ <b>TWIDYSHOP</b>\n<b>' + labels[category] + '</b>\n\nPilih provider atau game yang ingin dilihat:\n\n🏷️ <b>' + brands.length + ' subkategori</b> · 📦 <b>' + matches.length + ' produk tersedia</b>',
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: keyboard }
     };
@@ -87,12 +92,14 @@ async function showBrandMenu(chatId, category, editMessageId = null) {
   }
 }
 
-async function showCatalog(chatId, category, page = 0, editMessageId = null, selectedBrand = '') {
+async function showCatalog(chatId, category, page = 0, editMessageId = null, brandIndex = -1) {
   const labels = { game: '🎮 GAME', pulsa: '📱 PULSA & PAKET DATA', emoney: '💳 E-WALLET', pln: '⚡ TOKEN PLN' };
   if (!categoryBrands[category]) return;
   try {
-    let matches = await loadCategoryProducts(category);
-    if (selectedBrand) matches = matches.filter(p => String(p.brand || '').trim() === selectedBrand);
+    const allMatches = await loadCategoryProducts(category);
+    const brands = getBrandList(allMatches);
+    const selectedBrand = brandIndex >= 0 ? brands[brandIndex] : '';
+    const matches = selectedBrand ? allMatches.filter(p => String(p.brand || 'Produk').trim() === selectedBrand) : allMatches;
     const pageSize = 12;
     const totalPages = Math.max(1, Math.ceil(matches.length / pageSize));
     const currentPage = Math.max(0, Math.min(Number(page) || 0, totalPages - 1));
@@ -114,11 +121,11 @@ async function showCatalog(chatId, category, page = 0, editMessageId = null, sel
     const keyboard = [];
     if (totalPages > 1) {
       const nav = [];
-      if (currentPage > 0) nav.push({ text: '⬅️ Sebelumnya', callback_data: 'page:' + category + ':' + encodeURIComponent(selectedBrand).slice(0, 25) + ':' + (currentPage - 1) });
-      if (currentPage < totalPages - 1) nav.push({ text: 'Berikutnya ➡️', callback_data: 'page:' + category + ':' + encodeURIComponent(selectedBrand).slice(0, 25) + ':' + (currentPage + 1) });
+      if (currentPage > 0) nav.push({ text: '⬅️ Sebelumnya', callback_data: 'page:' + category + ':' + brandIndex + ':' + (currentPage - 1) });
+      if (currentPage < totalPages - 1) nav.push({ text: 'Berikutnya ➡️', callback_data: 'page:' + category + ':' + brandIndex + ':' + (currentPage + 1) });
       keyboard.push(nav);
     }
-    if (category === 'emoney') keyboard.push([{ text: '↩️ Pilih E-Wallet Lain', callback_data: 'brands:' + category }]);
+    keyboard.push([{ text: '↩️ Pilih ' + (category === 'game' ? 'Game' : category === 'pulsa' ? 'Operator' : category === 'emoney' ? 'E-Wallet' : 'Kategori') + ' Lain', callback_data: 'brands:' + category }]);
     keyboard.push([{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }]);
     keyboard.push([{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]);
 
@@ -144,15 +151,14 @@ async function handle(update) {
   if (callback) {
     await call('answerCallbackQuery', { callback_query_id: callback.id });
     const data = String(callback.data || '');
-    if (data === 'cat:emoney') await showBrandMenu(callback.message.chat.id, 'emoney', callback.message.message_id);
+    if (data.startsWith('cat:')) await showBrandMenu(callback.message.chat.id, data.slice(4), callback.message.message_id);
     else if (data.startsWith('brands:')) await showBrandMenu(callback.message.chat.id, data.slice(7), callback.message.message_id);
     else if (data.startsWith('brand:')) {
-      const [, category, brand] = data.split(':');
-      await showCatalog(callback.message.chat.id, category, 0, callback.message.message_id, decodeURIComponent(brand));
-    } else if (data.startsWith('cat:')) await showCatalog(callback.message.chat.id, data.slice(4), 0, callback.message.message_id);
-    else if (data.startsWith('page:')) {
-      const [, category, brand, page] = data.split(':');
-      await showCatalog(callback.message.chat.id, category, Number(page), callback.message.message_id, decodeURIComponent(brand || ''));
+      const [, category, index] = data.split(':');
+      await showCatalog(callback.message.chat.id, category, 0, callback.message.message_id, Number(index));
+    } else if (data.startsWith('page:')) {
+      const [, category, brandIndex, page] = data.split(':');
+      await showCatalog(callback.message.chat.id, category, Number(page), callback.message.message_id, Number(brandIndex));
     } else if (data === 'menu') await showMenu(callback.message.chat.id, callback.message.message_id);
     return;
   }
