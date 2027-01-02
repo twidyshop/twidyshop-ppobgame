@@ -11,7 +11,6 @@ const categories = [
   ['📱 Pulsa & Paket Data', '/'],
   ['💳 E-Wallet', '/'],
   ['⚡ Token PLN', '/'],
-  ['✈️ Hotel & Pesawat', '/'],
   ['🎬 NontonDrama gratis', '/'],
   ['📚 BacaKomik gratis', '/']
 ];
