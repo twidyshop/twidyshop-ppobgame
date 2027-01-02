@@ -128,11 +128,7 @@ async function poll() {
     for (const update of updates) {
       offset = Math.max(offset, update.update_id + 1);
       try {
-        if (update.callback_query?.data === 'menu' || String(update.callback_query?.data || '').startsWith('cat:')) {
-          await handle(update);
-        } else {
-          await handle(update);
-        }
+        await handle(update);
       } catch (error) {
         console.error('[Telegram Bot] Update gagal:', error.response?.data?.description || error.message);
       }
