@@ -175,7 +175,7 @@ async function searchProducts(chatId, category, query, editMessageId = null) {
     lines.push('<i>' + results.length + (results.length === 12 ? ' hasil pertama ditampilkan.' : ' produk ditemukan.') + '</i>');
     const payload = {
       chat_id: chatId,
-      text: lines.join('\\n'),
+      text: lines.join('\n'),
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: [
         ...productButtons,
@@ -247,7 +247,18 @@ async function handle(update) {
         await call('sendMessage', { chat_id: message.chat.id, text: 'Nomor tujuan atau User ID tidak valid. Kirim ulang ya.' });
         return;
       }
-      purchase.targetId = target.replace(/\\s+/g, '');
+      const normalizedTarget = target.replace(/\s+/g, '');
+      if (purchase.category === 'game' && normalizedTarget.includes('.')) {
+        const parts = normalizedTarget.split('.');
+        if (parts.length !== 2 || !parts[0] || !parts[1]) {
+          await call('sendMessage', { chat_id: message.chat.id, text: 'Format ID game belum benar. Gunakan ID.SERVER (contoh: 12345678.1234).' });
+          return;
+        }
+        purchase.targetId = parts[0];
+        purchase.serverId = parts[1];
+      } else {
+        purchase.targetId = normalizedTarget;
+      }
       purchase.stage = 'email';
       await call('sendMessage', { chat_id: message.chat.id, text: 'Sekarang kirim alamat email aktif untuk bukti transaksi.' });
       return;
@@ -270,7 +281,7 @@ async function handle(update) {
         await call('sendMessage', { chat_id: message.chat.id, text: '⏳ Memproses pesanan dan membuat QRIS...' });
         const auth = require('crypto').createHmac('sha256', TOKEN).update('twidyshop-telegram-checkout-v1').digest('hex');
         const response = await axios.post(SITE + '/api/checkout', {
-          targetId: purchase.targetId, email, productCode, supplier, telegramChatId: String(message.chat.id)
+          targetId: purchase.targetId, serverId: purchase.serverId || '', email, productCode, supplier, telegramChatId: String(message.chat.id)
         }, { headers: { 'x-twidy-telegram-auth': auth }, timeout: 35000 });
         pendingPurchase.delete(message.chat.id);
         const data = response.data || {};
