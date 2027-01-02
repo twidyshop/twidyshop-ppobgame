@@ -1,4 +1,6 @@
 require('dotenv').config();
+// Telegram bot menu berjalan terpisah dan hanya aktif jika token tersedia di .env.
+require('./telegram-bot');
 const express = require('express');
 const crypto = require('crypto');
 const axios = require('axios');
