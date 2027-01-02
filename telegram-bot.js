@@ -33,7 +33,7 @@ function menuKeyboard() {
   return {
     inline_keyboard: [
       ...categories.map(([label, key]) => [{ text: label, callback_data: 'cat:' + key }]),
-      [{ text: '📚 Ebook & Ecourse', callback_data: 'digital' }],
+      [{ text: '📚 Ebook, Ecourse, Template & Aplikasi', callback_data: 'digital' }],
       [{ text: '🎬 NontonDrama gratis', url: SITE }, { text: '📚 BacaKomik gratis', url: SITE }],
       [{ text: '🌐 Buka TwidyShop', url: SITE }]
     ]
