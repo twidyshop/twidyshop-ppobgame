@@ -7,13 +7,13 @@ let offset = 0;
 let polling = false;
 
 const categories = [
-  ['🎮 Game', '/game'],
-  ['📱 Pulsa & Paket Data', '/pulsa'],
-  ['💳 E-Wallet', '/ewallet'],
-  ['⚡ Token PLN', '/pln'],
-  ['✈️ Hotel & Pesawat', '/hotel'],
-  ['🎬 NontonDrama gratis', '/nontondrama'],
-  ['📚 BacaKomik gratis', '/bacakomik']
+  ['🎮 Game', '/'],
+  ['📱 Pulsa & Paket Data', '/'],
+  ['💳 E-Wallet', '/'],
+  ['⚡ Token PLN', '/'],
+  ['✈️ Hotel & Pesawat', '/'],
+  ['🎬 NontonDrama gratis', '/'],
+  ['📚 BacaKomik gratis', '/']
 ];
 
 async function call(method, payload = {}) {
