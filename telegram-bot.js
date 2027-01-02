@@ -6,6 +6,8 @@ const SITE = 'https://twidyshop.my.id';
 let offset = 0;
 let polling = false;
 const pendingSearch = new Map();
+const pendingPurchase = new Map();
+const productSelections = new Map();
 
 const categories = [
   ['🎮 Game', 'game'],
@@ -108,9 +110,13 @@ async function showCatalog(chatId, category, page = 0, editMessageId = null, bra
     const pageItems = matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
     const heading = selectedBrand ? escapeHtml(selectedBrand.toUpperCase()) : labels[category];
     const lines = ['✨ <b>TWIDYSHOP</b>', '<b>' + heading + '</b>', '<i>Katalog produk dan harga terbaru</i>', ''];
+    const productButtons = [];
     for (const p of pageItems) {
       const name = escapeHtml(String(p.product_name || p.name || 'Produk'));
       lines.push('• ' + name + '  <b>' + formatRupiah(p.price) + '</b>');
+      const key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      productSelections.set(key, { product: p, category });
+      productButtons.push([{ text: '🛒 Beli ' + String(p.product_name || p.name || 'Produk').slice(0, 42), callback_data: 'buy:' + key }]);
     }
     if (!matches.length) lines.push('Produk sedang belum tersedia.\nSilakan cek kembali di website.');
     lines.push('');
@@ -127,6 +133,7 @@ async function showCatalog(chatId, category, page = 0, editMessageId = null, bra
       if (currentPage < totalPages - 1) nav.push({ text: 'Berikutnya ➡️', callback_data: 'page:' + category + ':' + brandIndex + ':' + (currentPage + 1) });
       keyboard.push(nav);
     }
+    keyboard.push(...productButtons);
     keyboard.push([{ text: '🔎 Cari produk', callback_data: 'search:' + category }]);
     keyboard.push([{ text: '↩️ Pilih ' + (category === 'game' ? 'Game' : category === 'pulsa' ? 'Operator' : category === 'emoney' ? 'E-Wallet' : 'Kategori') + ' Lain', callback_data: 'brands:' + category }]);
     keyboard.push([{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }]);
@@ -157,8 +164,12 @@ async function searchProducts(chatId, category, query, editMessageId = null) {
     ].some(value => String(value || '').toLowerCase().includes(q))).slice(0, 12);
     const lines = ['🔎 <b>HASIL PENCARIAN TWIDYSHOP</b>', 'Kata kunci: <b>' + escapeHtml(query) + '</b>', ''];
     if (!results.length) lines.push('Produk tidak ditemukan. Coba kata kunci lain.');
+    const productButtons = [];
     for (const p of results) {
       lines.push('• ' + escapeHtml(String(p.product_name || p.name || 'Produk')) + ' — <b>' + formatRupiah(p.price) + '</b>');
+      const key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      productSelections.set(key, { product: p, category });
+      productButtons.push([{ text: '🛒 Beli ' + String(p.product_name || p.name || 'Produk').slice(0, 42), callback_data: 'buy:' + key }]);
     }
     lines.push('');
     lines.push('<i>' + results.length + (results.length === 12 ? ' hasil pertama ditampilkan.' : ' produk ditemukan.') + '</i>');
@@ -167,6 +178,7 @@ async function searchProducts(chatId, category, query, editMessageId = null) {
       text: lines.join('\\n'),
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: [
+        ...productButtons,
         [{ text: '🔎 Cari lagi', callback_data: 'search:' + category }],
         [{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }],
         [{ text: '↩️ Kembali ke subkategori', callback_data: 'brands:' + category }],
@@ -195,6 +207,27 @@ async function handle(update) {
         pendingSearch.set(callback.message.chat.id, category);
         await call('sendMessage', { chat_id: callback.message.chat.id, text: '🔎 Ketik nama produk, game, provider, atau nominal yang ingin dicari. Contoh: Mobile Legends 86, Telkomsel 10.000, atau DANA 50.000.' });
       }
+    } else if (data.startsWith('buy:')) {
+      const selection = productSelections.get(data.slice(4));
+      if (!selection) {
+        await call('sendMessage', { chat_id: callback.message.chat.id, text: 'Pilihan produk sudah kedaluwarsa. Silakan buka katalog lagi.' });
+      } else {
+        pendingPurchase.set(callback.message.chat.id, { stage: 'target', product: selection.product, category: selection.category });
+        await call('sendMessage', { chat_id: callback.message.chat.id, text: '🛒 <b>' + escapeHtml(selection.product.product_name || selection.product.name || 'Produk') + '</b>\nHarga saat ini: <b>' + formatRupiah(selection.product.price) + '</b>\n\nKirim nomor tujuan atau User ID game. Untuk game dengan Server ID, kirim ID dan Server ID sekaligus dipisahkan tanda titik (contoh: 12345678.1234).', parse_mode: 'HTML' });
+      }
+    } else if (data.startsWith('status:')) {
+      const orderId = data.slice(7);
+      try {
+        const response = await axios.get(SITE + '/api/transactions', { params: { orderId }, timeout: 20000 });
+        const trx = Array.isArray(response.data) ? response.data[0] : null;
+        if (!trx) throw new Error('Transaksi tidak ditemukan');
+        const status = String(trx.status || 'DIPROSES').toUpperCase();
+        const payment = String(trx.payment_status || 'pending').toUpperCase();
+        const detail = status === 'SUKSES' ? '\n\n<b>Nomor SN:</b> ' + escapeHtml(trx.sn || '-') : '';
+        await call('sendMessage', { chat_id: callback.message.chat.id, text: '📋 <b>STATUS TRANSAKSI</b>\nOrder: <code>' + escapeHtml(orderId) + '</code>\nPembayaran: <b>' + escapeHtml(payment) + '</b>\nPesanan: <b>' + escapeHtml(status) + '</b>' + detail, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🔄 Perbarui Status', callback_data: 'status:' + orderId }], [{ text: '↩️ Menu Utama', callback_data: 'menu' }]] } });
+      } catch (_) {
+        await call('sendMessage', { chat_id: callback.message.chat.id, text: 'Status transaksi belum dapat diambil. Coba lagi sebentar.' });
+      }
     } else if (data.startsWith('brand:')) {
       const [, category, index] = data.split(':');
       await showCatalog(callback.message.chat.id, category, 0, callback.message.message_id, Number(index));
@@ -206,6 +239,61 @@ async function handle(update) {
   }
   if (!message?.chat?.id) return;
   const rawText = String(message.text || '').trim();
+  const purchase = pendingPurchase.get(message.chat.id);
+  if (purchase && rawText && !rawText.startsWith('/')) {
+    if (purchase.stage === 'target') {
+      const target = rawText.trim();
+      if (target.length < 4 || target.length > 100) {
+        await call('sendMessage', { chat_id: message.chat.id, text: 'Nomor tujuan atau User ID tidak valid. Kirim ulang ya.' });
+        return;
+      }
+      purchase.targetId = target.replace(/\\s+/g, '');
+      purchase.stage = 'email';
+      await call('sendMessage', { chat_id: message.chat.id, text: 'Sekarang kirim alamat email aktif untuk bukti transaksi.' });
+      return;
+    }
+    if (purchase.stage === 'email') {
+      const email = rawText.trim().toLowerCase();
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 160) {
+        await call('sendMessage', { chat_id: message.chat.id, text: 'Format email belum valid. Kirim alamat email yang benar.' });
+        return;
+      }
+      const p = purchase.product;
+      const productCode = String(p.buyer_sku_code || p.product_code || '');
+      const supplier = String(p.supplier || 'digiflazz');
+      if (!productCode || !['digiflazz', 'haybi'].includes(supplier)) {
+        pendingPurchase.delete(message.chat.id);
+        await call('sendMessage', { chat_id: message.chat.id, text: 'Produk ini belum mendukung checkout Telegram. Silakan hubungi admin.' });
+        return;
+      }
+      try {
+        await call('sendMessage', { chat_id: message.chat.id, text: '⏳ Memproses pesanan dan membuat QRIS...' });
+        const auth = require('crypto').createHmac('sha256', TOKEN).update('twidyshop-telegram-checkout-v1').digest('hex');
+        const response = await axios.post(SITE + '/api/checkout', {
+          targetId: purchase.targetId, email, productCode, supplier, telegramChatId: String(message.chat.id)
+        }, { headers: { 'x-twidy-telegram-auth': auth }, timeout: 35000 });
+        pendingPurchase.delete(message.chat.id);
+        const data = response.data || {};
+        if (data.qrCodeUrl) {
+          await axios.post(API + '/sendPhoto', {
+            chat_id: message.chat.id, photo: data.qrCodeUrl,
+            caption: '💳 <b>QRIS TWIDYSHOP</b>\\nProduk: ' + escapeHtml(p.product_name || p.name || 'Produk') +
+              '\\nTotal: <b>' + formatRupiah(data.amount) + '</b>\\nOrder ID: <code>' + escapeHtml(data.orderId) +
+              '</code>\\n\\nScan QRIS untuk membayar. Setelah pembayaran berhasil, top-up diproses otomatis.',
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [[{ text: '🔄 Cek Pembayaran & Top-up', callback_data: 'status:' + data.orderId }], [{ text: '🌐 TwidyShop', url: SITE }]] }
+          }, { timeout: 25000 });
+        } else {
+          await call('sendMessage', { chat_id: message.chat.id, text: 'Pembayaran berhasil dibuat, tetapi QRIS langsung tidak tersedia. Buka website untuk menyelesaikan pembayaran: ' + SITE });
+        }
+      } catch (error) {
+        pendingPurchase.delete(message.chat.id);
+        const detail = error.response?.data?.message || error.response?.data?.error || 'Checkout gagal. Silakan coba lagi.';
+        await call('sendMessage', { chat_id: message.chat.id, text: '⚠️ ' + String(detail).slice(0, 700) });
+      }
+      return;
+    }
+  }
   const pendingCategory = pendingSearch.get(message.chat.id);
   if (pendingCategory && rawText && !rawText.startsWith('/')) {
     pendingSearch.delete(message.chat.id);
