@@ -48,7 +48,7 @@ async function showMenu(chatId, editMessageId) {
 
 
 async function showCatalog(chatId, category) {
-  const labels = { game: '🎮 Game', pulsa: '📱 Pulsa & Paket Data', emoney: '💳 E-Wallet', pln: '⚡ Token PLN' };
+  const labels = { game: '🎮 GAME', pulsa: '📱 PULSA & PAKET DATA', emoney: '💳 E-WALLET', pln: '⚡ TOKEN PLN' };
   if (!categoryBrands[category]) return;
   try {
     const response = await axios.get(SITE + '/api/products', { timeout: 20000 });
@@ -61,25 +61,65 @@ async function showCatalog(chatId, category) {
       return keys.some(k => brand.includes(k) || (category === 'game' && name.includes(k))) &&
         p.is_available !== false && p.buyer_product_status !== false && p.seller_product_status !== false;
     }).sort((a,b) => Number(a.price || 0) - Number(b.price || 0));
+
     const grouped = new Map();
     for (const p of matches) {
       const brand = String(p.brand || 'Produk').trim();
       if (!grouped.has(brand)) grouped.set(brand, []);
       if (grouped.get(brand).length < 3) grouped.get(brand).push(p);
     }
-    let lines = [ '<b>' + labels[category] + ' — Katalog TwidyShop</b>', '' ];
+
+    const lines = [
+      '✨ <b>TWIDYSHOP</b>',
+      '<b>' + labels[category] + '</b>',
+      '<i>Pilihan produk dan harga terbaru</i>',
+      ''
+    ];
+    let shown = 0;
     for (const [brand, items] of grouped) {
-      const section = ['<b>' + escapeHtml(brand) + '</b>', ...items.map(p => '• ' + escapeHtml(String(p.product_name || p.name || 'Produk')) + ' — <b>' + formatRupiah(p.price) + '</b>'), ''];
-      if (lines.join('\\n').length + section.join('\\n').length > 3300) break;
+      const section = ['<b>▰ ' + escapeHtml(brand.toUpperCase()) + '</b>'];
+      items.forEach((p, index) => {
+        const name = escapeHtml(String(p.product_name || p.name || 'Produk'));
+        const price = formatRupiah(p.price);
+        const branch = index === items.length - 1 ? '└' : '├';
+        section.push(branch + ' ' + name);
+        section.push('   <code>' + price + '</code>');
+        shown++;
+      });
+      section.push('');
+      if (lines.join('\n').length + section.join('\n').length > 3300) break;
       lines.push(...section);
     }
-    if (!grouped.size) lines.push('Produk sedang tidak tersedia. Silakan cek kembali di website.');
-    lines.push('Harga dapat berubah mengikuti pricelist resmi. Lanjutkan pemesanan melalui website TwidyShop.');
-    await call('sendMessage', { chat_id: chatId, text: lines.join('\\n'), parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: [[{ text: '🛒 Beli di Website TwidyShop', url: SITE }], [{ text: '⬅️ Menu Utama', callback_data: 'menu' }]] } });
+
+    if (!shown) {
+      lines.push('Produk sedang belum tersedia.');
+      lines.push('Silakan cek kembali katalog di website.');
+    } else {
+      lines.push('📦 <b>' + shown + ' pilihan ditampilkan</b>');
+    }
+    lines.push('');
+    lines.push('<i>Harga dapat berubah mengikuti pricelist resmi.</i>');
+    lines.push('Pilih tombol di bawah untuk melanjutkan pemesanan.');
+
+    await call('sendMessage', {
+      chat_id: chatId,
+      text: lines.join('\n'),
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }],
+          [{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]
+        ]
+      }
+    });
   } catch (error) {
     console.error('[Telegram Bot] Gagal memuat katalog:', error.message);
-    await call('sendMessage', { chat_id: chatId, text: 'Katalog sedang tidak dapat dimuat. Silakan coba lagi atau buka website TwidyShop.', reply_markup: { inline_keyboard: [[{ text: 'Buka TwidyShop', url: SITE }], [{ text: 'Menu', callback_data: 'menu' }]] } });
+    await call('sendMessage', {
+      chat_id: chatId,
+      text: '⚠️ <b>Katalog belum dapat dimuat.</b>\nSilakan coba lagi beberapa saat atau buka website TwidyShop.',
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[{ text: '🌐 Buka TwidyShop', url: SITE }], [{ text: '↩️ Menu Utama', callback_data: 'menu' }]] }
+    });
   }
 }
 function escapeHtml(value) {
