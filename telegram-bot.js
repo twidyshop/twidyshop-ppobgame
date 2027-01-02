@@ -7,13 +7,17 @@ let offset = 0;
 let polling = false;
 
 const categories = [
-  ['🎮 Game', '/'],
-  ['📱 Pulsa & Paket Data', '/'],
-  ['💳 E-Wallet', '/'],
-  ['⚡ Token PLN', '/'],
-  ['🎬 NontonDrama gratis', '/'],
-  ['📚 BacaKomik gratis', '/']
+  ['🎮 Game', 'game'],
+  ['📱 Pulsa & Paket Data', 'pulsa'],
+  ['💳 E-Wallet', 'emoney'],
+  ['⚡ Token PLN', 'pln']
 ];
+const categoryBrands = {
+  game: ['mobile legends', 'roblox', 'free fire', 'pubg', 'magic chess', 'where winds meet', 'valorant', 'genshin', 'honkai', 'call of duty', 'ragnarok', 'arena of valor', 'honor of kings', 'lords mobile', 'point blank', 'blood strike', 'fc mobile', 'love and deepspace', 'steam', 'super sus', 'metal slug'],
+  pulsa: ['telkomsel', 'indosat', 'axis', 'smartfren', 'tri', 'three', 'xl', 'by.u'],
+  emoney: ['gopay', 'go pay', 'ovo', 'dana', 'shopee', 'linkaja', 'sakuku'],
+  pln: ['pln']
+};
 
 async function call(method, payload = {}) {
   const response = await axios.post(API + '/' + method, payload, { timeout: 35000 });
@@ -24,7 +28,8 @@ async function call(method, payload = {}) {
 function menuKeyboard() {
   return {
     inline_keyboard: [
-      ...categories.map(([label, path]) => [{ text: label, url: SITE + path }]),
+      ...categories.map(([label, key]) => [{ text: label, callback_data: 'cat:' + key }]),
+      [{ text: '🎬 NontonDrama gratis', url: SITE }, { text: '📚 BacaKomik gratis', url: SITE }],
       [{ text: '🌐 Buka TwidyShop', url: SITE }]
     ]
   };
@@ -41,11 +46,57 @@ async function showMenu(chatId, editMessageId) {
   return call(editMessageId ? 'editMessageText' : 'sendMessage', payload);
 }
 
+
+async function showCatalog(chatId, category) {
+  const labels = { game: '🎮 Game', pulsa: '📱 Pulsa & Paket Data', emoney: '💳 E-Wallet', pln: '⚡ Token PLN' };
+  if (!categoryBrands[category]) return;
+  try {
+    const response = await axios.get(SITE + '/api/products', { timeout: 20000 });
+    const products = Array.isArray(response.data?.data) ? response.data.data : [];
+    const keys = categoryBrands[category];
+    const matches = products.filter(p => {
+      const brand = String(p.brand || '').toLowerCase();
+      const name = String(p.product_name || p.name || '').toLowerCase();
+      if (category === 'pln') return /pln|token listrik/.test(brand + ' ' + name) && p.is_available !== false;
+      return keys.some(k => brand.includes(k) || (category === 'game' && name.includes(k))) &&
+        p.is_available !== false && p.buyer_product_status !== false && p.seller_product_status !== false;
+    }).sort((a,b) => Number(a.price || 0) - Number(b.price || 0));
+    const grouped = new Map();
+    for (const p of matches) {
+      const brand = String(p.brand || 'Produk').trim();
+      if (!grouped.has(brand)) grouped.set(brand, []);
+      if (grouped.get(brand).length < 5) grouped.get(brand).push(p);
+    }
+    let lines = [ '<b>' + labels[category] + ' — Katalog TwidyShop</b>', '' ];
+    for (const [brand, items] of grouped) {
+      lines.push('<b>' + escapeHtml(brand) + '</b>');
+      for (const p of items) lines.push('• ' + escapeHtml(String(p.product_name || p.name || 'Produk')) + ' — <b>' + formatRupiah(p.price) + '</b>');
+      lines.push('');
+    }
+    if (!grouped.size) lines.push('Produk sedang tidak tersedia. Silakan cek kembali di website.');
+    lines.push('Harga dapat berubah mengikuti pricelist resmi. Lanjutkan pemesanan melalui website TwidyShop.');
+    await call('sendMessage', { chat_id: chatId, text: lines.join('\\n').slice(0, 3900), parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[{ text: '🛒 Beli di Website TwidyShop', url: SITE }], [{ text: '⬅️ Menu Utama', callback_data: 'menu' }]] } });
+  } catch (error) {
+    console.error('[Telegram Bot] Gagal memuat katalog:', error.message);
+    await call('sendMessage', { chat_id: chatId, text: 'Katalog sedang tidak dapat dimuat. Silakan coba lagi atau buka website TwidyShop.', reply_markup: { inline_keyboard: [[{ text: 'Buka TwidyShop', url: SITE }], [{ text: 'Menu', callback_data: 'menu' }]] } });
+  }
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+}
+function formatRupiah(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? 'Rp' + Math.round(n).toLocaleString('id-ID') : 'Cek harga';
+}
+
 async function handle(update) {
   const message = update.message;
   const callback = update.callback_query;
   if (callback) {
     await call('answerCallbackQuery', { callback_query_id: callback.id });
+    if (String(callback.data || '').startsWith('cat:')) await showCatalog(callback.message.chat.id, callback.data.slice(4));
+    else if (callback.data === 'menu') await showMenu(callback.message.chat.id);
     return;
   }
   if (!message?.chat?.id) return;
@@ -77,9 +128,8 @@ async function poll() {
     for (const update of updates) {
       offset = Math.max(offset, update.update_id + 1);
       try {
-        if (update.callback_query?.data === 'menu') {
-          await call('answerCallbackQuery', { callback_query_id: update.callback_query.id });
-          await showMenu(update.callback_query.message.chat.id);
+        if (update.callback_query?.data === 'menu' || String(update.callback_query?.data || '').startsWith('cat:')) {
+          await handle(update);
         } else {
           await handle(update);
         }
