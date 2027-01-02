@@ -406,7 +406,7 @@ function checkoutAbuseGuard(req, res, next) {
         ? crypto.createHmac('sha256', process.env.TELEGRAM_BOT_TOKEN).update('twidyshop-telegram-checkout-v1').digest('hex')
         : '';
     const suppliedTelegramAuth = String(req.headers['x-twidy-telegram-auth'] || '');
-    const isTelegramCheckout = Boolean(telegramChatId && /^-?\\d{1,24}$/.test(telegramChatId) &&
+    const isTelegramCheckout = Boolean(telegramChatId && /^-?\d{1,24}$/.test(telegramChatId) &&
         expectedTelegramAuth && suppliedTelegramAuth.length === expectedTelegramAuth.length &&
         crypto.timingSafeEqual(Buffer.from(suppliedTelegramAuth), Buffer.from(expectedTelegramAuth)));
     const key = checkoutAbuseKey(isTelegramCheckout ? 'telegram:' + telegramChatId : ip);
