@@ -288,8 +288,8 @@ async function handle(update) {
           await call('sendMessage',{chat_id:callback.message.chat.id,text:'🛒 <b>'+escapeHtml(selection.product.name)+'</b>\nHarga: <b>'+formatRupiah(selection.product.price)+'</b>\n\nKirim alamat email aktif untuk menerima link produk setelah pembayaran terkonfirmasi.',parse_mode:'HTML'});
         } else {
           pendingPurchase.set(callback.message.chat.id, { stage: 'target', product: selection.product, category: selection.category });
+          await call('sendMessage', { chat_id: callback.message.chat.id, text: '🛒 <b>' + escapeHtml(selection.product.product_name || selection.product.name || 'Produk') + '</b>\nHarga saat ini: <b>' + formatRupiah(selection.product.price) + '</b>\n\nKirim nomor tujuan atau User ID game. Untuk game dengan Server ID, kirim ID dan Server ID sekaligus dipisahkan tanda titik (contoh: 12345678.1234).', parse_mode: 'HTML' });
         }
-        await call('sendMessage', { chat_id: callback.message.chat.id, text: '🛒 <b>' + escapeHtml(selection.product.product_name || selection.product.name || 'Produk') + '</b>\nHarga saat ini: <b>' + formatRupiah(selection.product.price) + '</b>\n\nKirim nomor tujuan atau User ID game. Untuk game dengan Server ID, kirim ID dan Server ID sekaligus dipisahkan tanda titik (contoh: 12345678.1234).', parse_mode: 'HTML' });
       }
     } else if (data.startsWith('status:')) {
       const orderId = data.slice(7);
@@ -300,7 +300,7 @@ async function handle(update) {
         const status = String(trx.status || 'DIPROSES').toUpperCase();
         const payment = String(trx.payment_status || 'pending').toUpperCase();
         const detail = status === 'SUKSES' ? (trx.is_digital ? '\n\n<b>Link produk digital:</b>\n' + escapeHtml(trx.sn || 'Link belum tersedia.') : '\n\n<b>Nomor SN:</b> ' + escapeHtml(trx.sn || '-')) : '';
-        await call('sendMessage', { chat_id: callback.message.chat.id, text: '📋 <b>STATUS TRANSAKSI</b>\nOrder: <code>' + escapeHtml(orderId) + '</code>\nPembayaran: <b>' + escapeHtml(payment) + '</b>\nPesanan: <b>' + escapeHtml(status) + '</b>' + detail, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🔄 Perbarui Status', callback_data: 'status:' + orderId }], [{ text: '↩️ Menu Utama', callback_data: 'menu' }]] } });
+        await call('sendMessage', { chat_id: callback.message.chat.id, text: '📋 <b>STATUS TRANSAKSI</b>\nOrder: <code>' + escapeHtml(orderId) + '</code>\nPembayaran: <b>' + escapeHtml(payment) + '</b>\nPesanan: <b>' + escapeHtml(status) + '</b>' + detail, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: trx.is_digital && status === 'SUKSES' ? '📥 Lihat Link Produk' : '🔄 Perbarui Status', callback_data: 'status:' + orderId }], [{ text: '↩️ Menu Utama', callback_data: 'menu' }]] } });
       } catch (_) {
         await call('sendMessage', { chat_id: callback.message.chat.id, text: 'Status transaksi belum dapat diambil. Coba lagi sebentar.' });
       }
