@@ -41,7 +41,7 @@ function menuKeyboard() {
 async function showMenu(chatId, editMessageId) {
   const payload = {
     chat_id: chatId,
-    text: '✨ <b>Selamat datang di TwidyShop!</b>\n\nPilih layanan yang ingin dibuka. Harga dan proses transaksi mengikuti katalog resmi di website TwidyShop.\n\n🎬 Nonton drama pendek dan 📚 baca komik gratis tanpa iklan.',
+    text: '✨ <b>Selamat datang di TwidyShop!</b>\n\nPilih layanan, cari produk, lalu lakukan top-up dan pembayaran QRIS langsung melalui Telegram.\n\n🎬 Nonton drama pendek dan 📚 baca komik gratis tanpa iklan.',
     parse_mode: 'HTML',
     reply_markup: menuKeyboard()
   };
@@ -319,7 +319,7 @@ async function handle(update) {
   if (text === '/help' || text === 'bantuan') {
     await call('sendMessage', {
       chat_id: message.chat.id,
-      text: 'Gunakan /start untuk menampilkan menu layanan TwidyShop. Untuk pembelian, pilih kategori lalu lanjutkan transaksi di website resmi. Jika butuh bantuan pesanan, hubungi admin melalui kontak yang tercantum di website.',
+      text: 'Gunakan /start untuk membuka menu. Pilih produk, tekan Beli, isi nomor tujuan dan email, lalu scan QRIS yang dikirim bot. Setelah membayar, tekan Cek Pembayaran & Top-up untuk melihat status pesanan. Jika butuh bantuan, hubungi admin melalui website.',
       reply_markup: { inline_keyboard: [[{ text: '🌐 Buka TwidyShop', url: SITE }]] }
     });
     return;
