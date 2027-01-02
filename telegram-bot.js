@@ -47,7 +47,7 @@ async function showMenu(chatId, editMessageId) {
 }
 
 
-async function showCatalog(chatId, category) {
+async function showCatalog(chatId, category, page = 0, editMessageId = null) {
   const labels = { game: '🎮 GAME', pulsa: '📱 PULSA & PAKET DATA', emoney: '💳 E-WALLET', pln: '⚡ TOKEN PLN' };
   if (!categoryBrands[category]) return;
   try {
@@ -60,58 +60,53 @@ async function showCatalog(chatId, category) {
       if (category === 'pln') return /pln|token listrik/.test(brand + ' ' + name) && p.is_available !== false;
       return keys.some(k => brand.includes(k) || (category === 'game' && name.includes(k))) &&
         p.is_available !== false && p.buyer_product_status !== false && p.seller_product_status !== false;
-    }).sort((a,b) => Number(a.price || 0) - Number(b.price || 0));
+    }).sort((a,b) => {
+      const brandCompare = String(a.brand || '').localeCompare(String(b.brand || ''), 'id');
+      return brandCompare || Number(a.price || 0) - Number(b.price || 0);
+    });
 
-    const grouped = new Map();
-    for (const p of matches) {
-      const brand = String(p.brand || 'Produk').trim();
-      if (!grouped.has(brand)) grouped.set(brand, []);
-      if (grouped.get(brand).length < 3) grouped.get(brand).push(p);
-    }
-
+    const pageSize = 12;
+    const totalPages = Math.max(1, Math.ceil(matches.length / pageSize));
+    const currentPage = Math.max(0, Math.min(Number(page) || 0, totalPages - 1));
+    const pageItems = matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
     const lines = [
       '✨ <b>TWIDYSHOP</b>',
       '<b>' + labels[category] + '</b>',
-      '<i>Pilihan produk dan harga terbaru</i>',
+      '<i>Katalog produk dan harga terbaru</i>',
       ''
     ];
-    let shown = 0;
-    for (const [brand, items] of grouped) {
-      const section = ['<b>▰ ' + escapeHtml(brand.toUpperCase()) + '</b>'];
-      items.forEach((p, index) => {
-        const name = escapeHtml(String(p.product_name || p.name || 'Produk'));
-        const price = formatRupiah(p.price);
-        const branch = index === items.length - 1 ? '└' : '├';
-        section.push(branch + ' ' + name);
-        section.push('   <code>' + price + '</code>');
-        shown++;
-      });
-      section.push('');
-      if (lines.join('\n').length + section.join('\n').length > 3300) break;
-      lines.push(...section);
+    let previousBrand = '';
+    for (const p of pageItems) {
+      const brand = String(p.brand || 'PRODUK').trim().toUpperCase();
+      if (brand !== previousBrand) {
+        if (previousBrand) lines.push('');
+        lines.push('<b>▰ ' + escapeHtml(brand) + '</b>');
+        previousBrand = brand;
+      }
+      const name = escapeHtml(String(p.product_name || p.name || 'Produk'));
+      lines.push('• ' + name + '  <b>' + formatRupiah(p.price) + '</b>');
     }
-
-    if (!shown) {
-      lines.push('Produk sedang belum tersedia.');
-      lines.push('Silakan cek kembali katalog di website.');
-    } else {
-      lines.push('📦 <b>' + shown + ' pilihan ditampilkan</b>');
-    }
+    if (!matches.length) lines.push('Produk sedang belum tersedia.\nSilakan cek kembali di website.');
+    lines.push('');
+    lines.push('📦 <b>' + matches.length + ' produk tersedia</b>');
+    if (totalPages > 1) lines.push('Halaman <b>' + (currentPage + 1) + '/' + totalPages + '</b>');
     lines.push('');
     lines.push('<i>Harga dapat berubah mengikuti pricelist resmi.</i>');
     lines.push('Pilih tombol di bawah untuk melanjutkan pemesanan.');
 
-    await call('sendMessage', {
-      chat_id: chatId,
-      text: lines.join('\n'),
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [
-          [{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }],
-          [{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]
-        ]
-      }
-    });
+    const keyboard = [];
+    if (totalPages > 1) {
+      const nav = [];
+      if (currentPage > 0) nav.push({ text: '⬅️ Sebelumnya', callback_data: 'page:' + category + ':' + (currentPage - 1) });
+      if (currentPage < totalPages - 1) nav.push({ text: 'Berikutnya ➡️', callback_data: 'page:' + category + ':' + (currentPage + 1) });
+      keyboard.push(nav);
+    }
+    keyboard.push([{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }]);
+    keyboard.push([{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]);
+
+    const payload = { chat_id: chatId, text: lines.join('\n'), parse_mode: 'HTML', reply_markup: { inline_keyboard: keyboard } };
+    if (editMessageId) payload.message_id = editMessageId;
+    await call(editMessageId ? 'editMessageText' : 'sendMessage', payload);
   } catch (error) {
     console.error('[Telegram Bot] Gagal memuat katalog:', error.message);
     await call('sendMessage', {
@@ -135,8 +130,11 @@ async function handle(update) {
   const callback = update.callback_query;
   if (callback) {
     await call('answerCallbackQuery', { callback_query_id: callback.id });
-    if (String(callback.data || '').startsWith('cat:')) await showCatalog(callback.message.chat.id, callback.data.slice(4));
-    else if (callback.data === 'menu') await showMenu(callback.message.chat.id);
+    if (String(callback.data || '').startsWith('cat:')) await showCatalog(callback.message.chat.id, callback.data.slice(4), 0, callback.message.message_id);
+    else if (String(callback.data || '').startsWith('page:')) {
+      const [, category, page] = String(callback.data).split(':');
+      await showCatalog(callback.message.chat.id, category, Number(page), callback.message.message_id);
+    } else if (callback.data === 'menu') await showMenu(callback.message.chat.id, callback.message.message_id);
     return;
   }
   if (!message?.chat?.id) return;
