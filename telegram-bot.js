@@ -8,6 +8,7 @@ let polling = false;
 const pendingSearch = new Map();
 const pendingPurchase = new Map();
 const productSelections = new Map();
+const digitalCategorySelections = new Map();
 
 const categories = [
   ['🎮 Game', 'game'],
@@ -32,6 +33,7 @@ function menuKeyboard() {
   return {
     inline_keyboard: [
       ...categories.map(([label, key]) => [{ text: label, callback_data: 'cat:' + key }]),
+      [{ text: '📚 Ebook & Ecourse', callback_data: 'digital' }],
       [{ text: '🎬 NontonDrama gratis', url: SITE }, { text: '📚 BacaKomik gratis', url: SITE }],
       [{ text: '🌐 Buka TwidyShop', url: SITE }]
     ]
@@ -49,6 +51,71 @@ async function showMenu(chatId, editMessageId) {
   return call(editMessageId ? 'editMessageText' : 'sendMessage', payload);
 }
 
+
+
+async function loadDigitalProducts() {
+  const response = await axios.get(SITE + '/api/digital-products', { timeout: 20000 });
+  return Array.isArray(response.data?.data) ? response.data.data.filter(p =>
+    p && p.id && String(p.name || '').trim() && Number.isFinite(Number(p.price)) && Number(p.price) > 0
+  ) : [];
+}
+function makeDigitalCategoryKey(category) {
+  const key = 'd' + Math.random().toString(36).slice(2, 9);
+  digitalCategorySelections.set(key, category);
+  return key;
+}
+async function showDigitalCategoryMenu(chatId, editMessageId = null) {
+  try {
+    const products = await loadDigitalProducts();
+    const categories = [...new Set(products.map(p => String(p.category || 'Lainnya').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'id'));
+    const keyboard = [];
+    for (let i=0; i<categories.length; i+=2) keyboard.push(categories.slice(i,i+2).map(category => ({text:category.toUpperCase(),callback_data:'dcat:'+makeDigitalCategoryKey(category)})));
+    keyboard.push([{text:'🔎 Cari produk digital',callback_data:'dsearch:all'}],[{text:'↩️ Kembali ke Menu',callback_data:'menu'}]);
+    const payload={chat_id:chatId,text:'📚 <b>PRODUK DIGITAL TWIDYSHOP</b>\n\nPilih kategori ebook, ecourse, atau produk digital lainnya.\n\n📦 <b>'+products.length+' produk tersedia</b>',parse_mode:'HTML',reply_markup:{inline_keyboard:keyboard}};
+    if(editMessageId)payload.message_id=editMessageId;
+    await call(editMessageId?'editMessageText':'sendMessage',payload);
+  } catch(error) {
+    console.error('[Telegram Bot] Gagal memuat produk digital:',error.message);
+    await call('sendMessage',{chat_id:chatId,text:'Katalog produk digital belum dapat dimuat. Silakan coba lagi.'});
+  }
+}
+async function showDigitalCatalog(chatId,category,page=0,editMessageId=null,categoryKey='') {
+  try {
+    const all=await loadDigitalProducts();
+    const matches=all.filter(p=>String(p.category||'Lainnya').trim()===category);
+    const size=10,total=Math.max(1,Math.ceil(matches.length/size)),current=Math.max(0,Math.min(Number(page)||0,total-1));
+    const items=matches.slice(current*size,(current+1)*size);
+    const lines=['📚 <b>TWIDYSHOP · '+escapeHtml(category.toUpperCase())+'</b>','<i>Produk digital dan harga terbaru</i>',''];
+    const buttons=[];
+    for(const p of items){
+      lines.push('• <b>'+escapeHtml(p.name)+'</b> — '+formatRupiah(p.price));
+      if(p.description)lines.push('  '+escapeHtml(String(p.description).slice(0,130)));
+      const key='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      productSelections.set(key,{product:p,category:'digital',isDigital:true});
+      buttons.push([{text:'🛒 '+String(p.name).slice(0,32)+' • '+formatRupiah(p.price),callback_data:'buy:'+key}]);
+    }
+    if(!matches.length)lines.push('Belum ada produk pada kategori ini.');
+    lines.push('','📦 <b>'+matches.length+' produk tersedia</b>');
+    if(total>1)lines.push('Halaman <b>'+(current+1)+'/'+total+'</b>');
+    const key=categoryKey||makeDigitalCategoryKey(category),keyboard=[];
+    if(total>1){const nav=[];if(current>0)nav.push({text:'⬅️ Sebelumnya',callback_data:'dpage:'+key+':'+(current-1)});if(current<total-1)nav.push({text:'Berikutnya ➡️',callback_data:'dpage:'+key+':'+(current+1)});keyboard.push(nav);}
+    keyboard.push(...buttons,[{text:'🔎 Cari dalam kategori ini',callback_data:'dsearch:'+key}],[{text:'↩️ Kategori Digital',callback_data:'digital'}],[{text:'🌐 Buka TwidyShop',url:SITE}]);
+    const payload={chat_id:chatId,text:lines.join('\n'),parse_mode:'HTML',reply_markup:{inline_keyboard:keyboard}};
+    if(editMessageId)payload.message_id=editMessageId;
+    await call(editMessageId?'editMessageText':'sendMessage',payload);
+  }catch(error){console.error('[Telegram Bot] Gagal memuat katalog digital:',error.message);await call('sendMessage',{chat_id:chatId,text:'Katalog digital belum dapat dimuat. Silakan coba lagi.'});}
+}
+async function searchDigitalProducts(chatId,query,category='') {
+  try{
+    const products=await loadDigitalProducts(),q=String(query||'').trim().toLowerCase();
+    const results=products.filter(p=>(!category||String(p.category||'Lainnya').trim()===category)&&[p.name,p.category,p.description].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,12);
+    const lines=['🔎 <b>HASIL PENCARIAN PRODUK DIGITAL</b>','Kata kunci: <b>'+escapeHtml(query)+'</b>',''],buttons=[];
+    for(const p of results){lines.push('• <b>'+escapeHtml(p.name)+'</b> — '+formatRupiah(p.price));const key='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);productSelections.set(key,{product:p,category:'digital',isDigital:true});buttons.push([{text:'🛒 '+String(p.name).slice(0,32)+' • '+formatRupiah(p.price),callback_data:'buy:'+key}]);}
+    if(!results.length)lines.push('Produk tidak ditemukan. Coba kata kunci lain.');
+    const again=category?'dsearch:'+makeDigitalCategoryKey(category):'dsearch:all';
+    await call('sendMessage',{chat_id:chatId,text:lines.join('\n'),parse_mode:'HTML',reply_markup:{inline_keyboard:[...buttons,[{text:'🔎 Cari lagi',callback_data:again}],[{text:'↩️ Kategori Digital',callback_data:'digital'}]]}});
+  }catch(error){console.error('[Telegram Bot] Pencarian digital gagal:',error.message);await call('sendMessage',{chat_id:chatId,text:'Pencarian produk digital belum tersedia. Coba lagi.'});}
+}
 
 async function loadCategoryProducts(category) {
   const response = await axios.get(SITE + '/api/products', { timeout: 20000 });
@@ -199,7 +266,11 @@ async function handle(update) {
   if (callback) {
     await call('answerCallbackQuery', { callback_query_id: callback.id });
     const data = String(callback.data || '');
-    if (data.startsWith('cat:')) await showBrandMenu(callback.message.chat.id, data.slice(4), callback.message.message_id);
+    if (data === 'digital') await showDigitalCategoryMenu(callback.message.chat.id, callback.message.message_id);
+    else if (data.startsWith('dcat:')) { const key=data.slice(5),category=digitalCategorySelections.get(key); if(category)await showDigitalCatalog(callback.message.chat.id,category,0,callback.message.message_id,key);else await showDigitalCategoryMenu(callback.message.chat.id,callback.message.message_id); }
+    else if (data.startsWith('dpage:')) { const [,key,page]=data.split(':'),category=digitalCategorySelections.get(key); if(category)await showDigitalCatalog(callback.message.chat.id,category,Number(page),callback.message.message_id,key);else await showDigitalCategoryMenu(callback.message.chat.id,callback.message.message_id); }
+    else if (data.startsWith('dsearch:')) { const key=data.slice(8),category=key==='all'?'':digitalCategorySelections.get(key)||'';pendingSearch.set(callback.message.chat.id,'digital|'+category);await call('sendMessage',{chat_id:callback.message.chat.id,text:'🔎 Ketik nama ebook, ecourse, atau produk digital yang ingin dicari.'}); }
+    else if (data.startsWith('cat:')) await showBrandMenu(callback.message.chat.id, data.slice(4), callback.message.message_id);
     else if (data.startsWith('brands:')) await showBrandMenu(callback.message.chat.id, data.slice(7), callback.message.message_id);
     else if (data.startsWith('search:')) {
       const category = data.slice(7);
@@ -212,7 +283,12 @@ async function handle(update) {
       if (!selection) {
         await call('sendMessage', { chat_id: callback.message.chat.id, text: 'Pilihan produk sudah kedaluwarsa. Silakan buka katalog lagi.' });
       } else {
-        pendingPurchase.set(callback.message.chat.id, { stage: 'target', product: selection.product, category: selection.category });
+        if (selection.isDigital) {
+          pendingPurchase.set(callback.message.chat.id,{stage:'digital_email',product:selection.product,category:'digital',isDigital:true});
+          await call('sendMessage',{chat_id:callback.message.chat.id,text:'🛒 <b>'+escapeHtml(selection.product.name)+'</b>\nHarga: <b>'+formatRupiah(selection.product.price)+'</b>\n\nKirim alamat email aktif untuk menerima link produk setelah pembayaran terkonfirmasi.',parse_mode:'HTML'});
+        } else {
+          pendingPurchase.set(callback.message.chat.id, { stage: 'target', product: selection.product, category: selection.category });
+        }
         await call('sendMessage', { chat_id: callback.message.chat.id, text: '🛒 <b>' + escapeHtml(selection.product.product_name || selection.product.name || 'Produk') + '</b>\nHarga saat ini: <b>' + formatRupiah(selection.product.price) + '</b>\n\nKirim nomor tujuan atau User ID game. Untuk game dengan Server ID, kirim ID dan Server ID sekaligus dipisahkan tanda titik (contoh: 12345678.1234).', parse_mode: 'HTML' });
       }
     } else if (data.startsWith('status:')) {
@@ -223,7 +299,7 @@ async function handle(update) {
         if (!trx) throw new Error('Transaksi tidak ditemukan');
         const status = String(trx.status || 'DIPROSES').toUpperCase();
         const payment = String(trx.payment_status || 'pending').toUpperCase();
-        const detail = status === 'SUKSES' ? '\n\n<b>Nomor SN:</b> ' + escapeHtml(trx.sn || '-') : '';
+        const detail = status === 'SUKSES' ? (trx.is_digital ? '\n\n<b>Link produk digital:</b>\n' + escapeHtml(trx.sn || 'Link belum tersedia.') : '\n\n<b>Nomor SN:</b> ' + escapeHtml(trx.sn || '-')) : '';
         await call('sendMessage', { chat_id: callback.message.chat.id, text: '📋 <b>STATUS TRANSAKSI</b>\nOrder: <code>' + escapeHtml(orderId) + '</code>\nPembayaran: <b>' + escapeHtml(payment) + '</b>\nPesanan: <b>' + escapeHtml(status) + '</b>' + detail, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🔄 Perbarui Status', callback_data: 'status:' + orderId }], [{ text: '↩️ Menu Utama', callback_data: 'menu' }]] } });
       } catch (_) {
         await call('sendMessage', { chat_id: callback.message.chat.id, text: 'Status transaksi belum dapat diambil. Coba lagi sebentar.' });
@@ -241,6 +317,21 @@ async function handle(update) {
   const rawText = String(message.text || '').trim();
   const purchase = pendingPurchase.get(message.chat.id);
   if (purchase && rawText && !rawText.startsWith('/')) {
+    if (purchase.stage === 'digital_email') {
+      const email=rawText.trim().toLowerCase();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>160){await call('sendMessage',{chat_id:message.chat.id,text:'Format email belum valid. Kirim alamat email yang benar.'});return;}
+      try{
+        await call('sendMessage',{chat_id:message.chat.id,text:'⏳ Membuat pembayaran produk digital...'});
+        const auth=require('crypto').createHmac('sha256',TOKEN).update('twidyshop-telegram-checkout-v1').digest('hex');
+        const response=await axios.post(SITE+'/api/checkout',{targetId:email,email,isDigital:true,cartItems:[{id:purchase.product.id}],telegramChatId:String(message.chat.id)},{headers:{'x-twidy-telegram-auth':auth},timeout:35000});
+        pendingPurchase.delete(message.chat.id);
+        const data=response.data||{};
+        if(data.qrCodeUrl&&data.orderId){
+          await axios.post(API+'/sendPhoto',{chat_id:message.chat.id,photo:data.qrCodeUrl,caption:'📚 <b>PEMBAYARAN PRODUK DIGITAL</b>\nProduk: '+escapeHtml(purchase.product.name)+'\nTotal: <b>'+formatRupiah(data.amount)+'</b>\nOrder ID: <code>'+escapeHtml(data.orderId)+'</code>\n\nScan QRIS. Link produk dikirim setelah pembayaran terkonfirmasi.',parse_mode:'HTML',reply_markup:{inline_keyboard:[[{text:'🔄 Cek Pembayaran & Link Produk',callback_data:'status:'+data.orderId}],[{text:'🌐 TwidyShop',url:SITE}]]}},{timeout:25000});
+        }else await call('sendMessage',{chat_id:message.chat.id,text:'Pembayaran dibuat, tetapi QRIS langsung tidak tersedia. Selesaikan pembayaran melalui website: '+SITE});
+      }catch(error){pendingPurchase.delete(message.chat.id);const detail=error.response?.data?.message||error.response?.data?.error||'Checkout produk digital gagal. Silakan coba lagi.';await call('sendMessage',{chat_id:message.chat.id,text:'⚠️ '+String(detail).slice(0,700)});}
+      return;
+    }
     if (purchase.stage === 'target') {
       const target = rawText.trim();
       if (target.length < 4 || target.length > 100) {
@@ -308,7 +399,8 @@ async function handle(update) {
   const pendingCategory = pendingSearch.get(message.chat.id);
   if (pendingCategory && rawText && !rawText.startsWith('/')) {
     pendingSearch.delete(message.chat.id);
-    await searchProducts(message.chat.id, pendingCategory, rawText);
+    if (String(pendingCategory).startsWith('digital|')) await searchDigitalProducts(message.chat.id, rawText, String(pendingCategory).slice(8));
+    else await searchProducts(message.chat.id, pendingCategory, rawText);
     return;
   }
   const text = rawText.toLowerCase();
@@ -319,7 +411,7 @@ async function handle(update) {
   if (text === '/help' || text === 'bantuan') {
     await call('sendMessage', {
       chat_id: message.chat.id,
-      text: 'Gunakan /start untuk membuka menu. Pilih produk, tekan Beli, isi nomor tujuan dan email, lalu scan QRIS yang dikirim bot. Setelah membayar, tekan Cek Pembayaran & Top-up untuk melihat status pesanan. Jika butuh bantuan, hubungi admin melalui website.',
+      text: 'Gunakan /start untuk membuka menu. Pilih layanan atau produk digital. Untuk top-up isi nomor tujuan dan email; untuk produk digital cukup isi email. Scan QRIS, lalu tekan tombol cek status. Link ebook/ecourse dikirim setelah pembayaran terkonfirmasi.',
       reply_markup: { inline_keyboard: [[{ text: '🌐 Buka TwidyShop', url: SITE }]] }
     });
     return;
