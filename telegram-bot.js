@@ -47,42 +47,59 @@ async function showMenu(chatId, editMessageId) {
 }
 
 
-async function showCatalog(chatId, category, page = 0, editMessageId = null) {
+async function loadCategoryProducts(category) {
+  const response = await axios.get(SITE + '/api/products', { timeout: 20000 });
+  const products = Array.isArray(response.data?.data) ? response.data.data : [];
+  const keys = categoryBrands[category];
+  return products.filter(p => {
+    const brand = String(p.brand || '').toLowerCase();
+    const name = String(p.product_name || p.name || '').toLowerCase();
+    if (category === 'pln') return /pln|token listrik/.test(brand + ' ' + name) && p.is_available !== false;
+    return keys.some(k => brand.includes(k) || (category === 'game' && name.includes(k))) &&
+      p.is_available !== false && p.buyer_product_status !== false && p.seller_product_status !== false;
+  }).sort((a,b) => String(a.brand || '').localeCompare(String(b.brand || ''), 'id') || Number(a.price || 0) - Number(b.price || 0));
+}
+
+async function showBrandMenu(chatId, category, editMessageId = null) {
+  const labels = { emoney: '💳 E-WALLET' };
+  try {
+    const matches = await loadCategoryProducts(category);
+    const brands = [...new Set(matches.map(p => String(p.brand || 'Produk').trim()).filter(Boolean))];
+    const keyboard = [];
+    for (let i = 0; i < brands.length; i += 2) {
+      keyboard.push(brands.slice(i, i + 2).map(brand => ({
+        text: brand,
+        callback_data: 'brand:' + category + ':' + encodeURIComponent(brand).slice(0, 45)
+      })));
+    }
+    keyboard.push([{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]);
+    const payload = {
+      chat_id: chatId,
+      text: '✨ <b>TWIDYSHOP</b>\n<b>' + labels[category] + '</b>\n\nPilih jenis e-wallet yang ingin dilihat:\n\n📦 <b>' + matches.length + ' produk tersedia</b>',
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: keyboard }
+    };
+    if (editMessageId) payload.message_id = editMessageId;
+    await call(editMessageId ? 'editMessageText' : 'sendMessage', payload);
+  } catch (error) {
+    console.error('[Telegram Bot] Gagal memuat subkategori:', error.message);
+    await call('sendMessage', { chat_id: chatId, text: 'Katalog sedang tidak dapat dimuat. Silakan coba lagi.', reply_markup: { inline_keyboard: [[{ text: '↩️ Menu Utama', callback_data: 'menu' }]] } });
+  }
+}
+
+async function showCatalog(chatId, category, page = 0, editMessageId = null, selectedBrand = '') {
   const labels = { game: '🎮 GAME', pulsa: '📱 PULSA & PAKET DATA', emoney: '💳 E-WALLET', pln: '⚡ TOKEN PLN' };
   if (!categoryBrands[category]) return;
   try {
-    const response = await axios.get(SITE + '/api/products', { timeout: 20000 });
-    const products = Array.isArray(response.data?.data) ? response.data.data : [];
-    const keys = categoryBrands[category];
-    const matches = products.filter(p => {
-      const brand = String(p.brand || '').toLowerCase();
-      const name = String(p.product_name || p.name || '').toLowerCase();
-      if (category === 'pln') return /pln|token listrik/.test(brand + ' ' + name) && p.is_available !== false;
-      return keys.some(k => brand.includes(k) || (category === 'game' && name.includes(k))) &&
-        p.is_available !== false && p.buyer_product_status !== false && p.seller_product_status !== false;
-    }).sort((a,b) => {
-      const brandCompare = String(a.brand || '').localeCompare(String(b.brand || ''), 'id');
-      return brandCompare || Number(a.price || 0) - Number(b.price || 0);
-    });
-
+    let matches = await loadCategoryProducts(category);
+    if (selectedBrand) matches = matches.filter(p => String(p.brand || '').trim() === selectedBrand);
     const pageSize = 12;
     const totalPages = Math.max(1, Math.ceil(matches.length / pageSize));
     const currentPage = Math.max(0, Math.min(Number(page) || 0, totalPages - 1));
     const pageItems = matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
-    const lines = [
-      '✨ <b>TWIDYSHOP</b>',
-      '<b>' + labels[category] + '</b>',
-      '<i>Katalog produk dan harga terbaru</i>',
-      ''
-    ];
-    let previousBrand = '';
+    const heading = selectedBrand ? escapeHtml(selectedBrand.toUpperCase()) : labels[category];
+    const lines = ['✨ <b>TWIDYSHOP</b>', '<b>' + heading + '</b>', '<i>Katalog produk dan harga terbaru</i>', ''];
     for (const p of pageItems) {
-      const brand = String(p.brand || 'PRODUK').trim().toUpperCase();
-      if (brand !== previousBrand) {
-        if (previousBrand) lines.push('');
-        lines.push('<b>▰ ' + escapeHtml(brand) + '</b>');
-        previousBrand = brand;
-      }
       const name = escapeHtml(String(p.product_name || p.name || 'Produk'));
       lines.push('• ' + name + '  <b>' + formatRupiah(p.price) + '</b>');
     }
@@ -97,10 +114,11 @@ async function showCatalog(chatId, category, page = 0, editMessageId = null) {
     const keyboard = [];
     if (totalPages > 1) {
       const nav = [];
-      if (currentPage > 0) nav.push({ text: '⬅️ Sebelumnya', callback_data: 'page:' + category + ':' + (currentPage - 1) });
-      if (currentPage < totalPages - 1) nav.push({ text: 'Berikutnya ➡️', callback_data: 'page:' + category + ':' + (currentPage + 1) });
+      if (currentPage > 0) nav.push({ text: '⬅️ Sebelumnya', callback_data: 'page:' + category + ':' + encodeURIComponent(selectedBrand).slice(0, 25) + ':' + (currentPage - 1) });
+      if (currentPage < totalPages - 1) nav.push({ text: 'Berikutnya ➡️', callback_data: 'page:' + category + ':' + encodeURIComponent(selectedBrand).slice(0, 25) + ':' + (currentPage + 1) });
       keyboard.push(nav);
     }
+    if (category === 'emoney') keyboard.push([{ text: '↩️ Pilih E-Wallet Lain', callback_data: 'brands:' + category }]);
     keyboard.push([{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }]);
     keyboard.push([{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]);
 
@@ -109,12 +127,7 @@ async function showCatalog(chatId, category, page = 0, editMessageId = null) {
     await call(editMessageId ? 'editMessageText' : 'sendMessage', payload);
   } catch (error) {
     console.error('[Telegram Bot] Gagal memuat katalog:', error.message);
-    await call('sendMessage', {
-      chat_id: chatId,
-      text: '⚠️ <b>Katalog belum dapat dimuat.</b>\nSilakan coba lagi beberapa saat atau buka website TwidyShop.',
-      parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: [[{ text: '🌐 Buka TwidyShop', url: SITE }], [{ text: '↩️ Menu Utama', callback_data: 'menu' }]] }
-    });
+    await call('sendMessage', { chat_id: chatId, text: '⚠️ <b>Katalog belum dapat dimuat.</b>\nSilakan coba lagi atau buka website TwidyShop.', parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🌐 Buka TwidyShop', url: SITE }], [{ text: '↩️ Menu Utama', callback_data: 'menu' }]] } });
   }
 }
 function escapeHtml(value) {
@@ -130,11 +143,17 @@ async function handle(update) {
   const callback = update.callback_query;
   if (callback) {
     await call('answerCallbackQuery', { callback_query_id: callback.id });
-    if (String(callback.data || '').startsWith('cat:')) await showCatalog(callback.message.chat.id, callback.data.slice(4), 0, callback.message.message_id);
-    else if (String(callback.data || '').startsWith('page:')) {
-      const [, category, page] = String(callback.data).split(':');
-      await showCatalog(callback.message.chat.id, category, Number(page), callback.message.message_id);
-    } else if (callback.data === 'menu') await showMenu(callback.message.chat.id, callback.message.message_id);
+    const data = String(callback.data || '');
+    if (data === 'cat:emoney') await showBrandMenu(callback.message.chat.id, 'emoney', callback.message.message_id);
+    else if (data.startsWith('brands:')) await showBrandMenu(callback.message.chat.id, data.slice(7), callback.message.message_id);
+    else if (data.startsWith('brand:')) {
+      const [, category, brand] = data.split(':');
+      await showCatalog(callback.message.chat.id, category, 0, callback.message.message_id, decodeURIComponent(brand));
+    } else if (data.startsWith('cat:')) await showCatalog(callback.message.chat.id, data.slice(4), 0, callback.message.message_id);
+    else if (data.startsWith('page:')) {
+      const [, category, brand, page] = data.split(':');
+      await showCatalog(callback.message.chat.id, category, Number(page), callback.message.message_id, decodeURIComponent(brand || ''));
+    } else if (data === 'menu') await showMenu(callback.message.chat.id, callback.message.message_id);
     return;
   }
   if (!message?.chat?.id) return;
