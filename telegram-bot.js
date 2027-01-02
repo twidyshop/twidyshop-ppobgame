@@ -116,7 +116,7 @@ async function showCatalog(chatId, category, page = 0, editMessageId = null, bra
       lines.push('• ' + name + '  <b>' + formatRupiah(p.price) + '</b>');
       const key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
       productSelections.set(key, { product: p, category });
-      productButtons.push([{ text: '🛒 Beli ' + String(p.product_name || p.name || 'Produk').slice(0, 42), callback_data: 'buy:' + key }]);
+      productButtons.push([{ text: '🛒 ' + String(p.product_name || p.name || 'Produk').slice(0, 34) + ' • ' + formatRupiah(p.price), callback_data: 'buy:' + key }]);
     }
     if (!matches.length) lines.push('Produk sedang belum tersedia.\nSilakan cek kembali di website.');
     lines.push('');
@@ -169,7 +169,7 @@ async function searchProducts(chatId, category, query, editMessageId = null) {
       lines.push('• ' + escapeHtml(String(p.product_name || p.name || 'Produk')) + ' — <b>' + formatRupiah(p.price) + '</b>');
       const key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
       productSelections.set(key, { product: p, category });
-      productButtons.push([{ text: '🛒 Beli ' + String(p.product_name || p.name || 'Produk').slice(0, 42), callback_data: 'buy:' + key }]);
+      productButtons.push([{ text: '🛒 ' + String(p.product_name || p.name || 'Produk').slice(0, 34) + ' • ' + formatRupiah(p.price), callback_data: 'buy:' + key }]);
     }
     lines.push('');
     lines.push('<i>' + results.length + (results.length === 12 ? ' hasil pertama ditampilkan.' : ' produk ditemukan.') + '</i>');
