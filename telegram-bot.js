@@ -265,7 +265,7 @@ async function handle(update) {
     }
     if (purchase.stage === 'email') {
       const email = rawText.trim().toLowerCase();
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 160) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) {
         await call('sendMessage', { chat_id: message.chat.id, text: 'Format email belum valid. Kirim alamat email yang benar.' });
         return;
       }
