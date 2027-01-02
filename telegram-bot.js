@@ -5,6 +5,7 @@ const API = TOKEN ? 'https://api.telegram.org/bot' + TOKEN : '';
 const SITE = 'https://twidyshop.my.id';
 let offset = 0;
 let polling = false;
+const pendingSearch = new Map();
 
 const categories = [
   ['🎮 Game', 'game'],
@@ -77,6 +78,7 @@ async function showBrandMenu(chatId, category, editMessageId = null) {
         callback_data: 'brand:' + category + ':' + (i + (brand === brands[i] ? 0 : 1))
       })));
     }
+    keyboard.push([{ text: '🔎 Cari produk', callback_data: 'search:' + category }]);
     keyboard.push([{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]);
     const payload = {
       chat_id: chatId,
@@ -125,6 +127,7 @@ async function showCatalog(chatId, category, page = 0, editMessageId = null, bra
       if (currentPage < totalPages - 1) nav.push({ text: 'Berikutnya ➡️', callback_data: 'page:' + category + ':' + brandIndex + ':' + (currentPage + 1) });
       keyboard.push(nav);
     }
+    keyboard.push([{ text: '🔎 Cari produk', callback_data: 'search:' + category }]);
     keyboard.push([{ text: '↩️ Pilih ' + (category === 'game' ? 'Game' : category === 'pulsa' ? 'Operator' : category === 'emoney' ? 'E-Wallet' : 'Kategori') + ' Lain', callback_data: 'brands:' + category }]);
     keyboard.push([{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }]);
     keyboard.push([{ text: '↩️ Kembali ke Menu', callback_data: 'menu' }]);
@@ -145,6 +148,39 @@ function formatRupiah(value) {
   return Number.isFinite(n) ? 'Rp' + Math.round(n).toLocaleString('id-ID') : 'Cek harga';
 }
 
+async function searchProducts(chatId, category, query, editMessageId = null) {
+  try {
+    const products = await loadCategoryProducts(category);
+    const q = String(query || '').trim().toLowerCase();
+    const results = products.filter(p => [
+      p.product_name, p.name, p.brand, p.buyer_sku_code, p.product_code
+    ].some(value => String(value || '').toLowerCase().includes(q))).slice(0, 12);
+    const lines = ['🔎 <b>HASIL PENCARIAN TWIDYSHOP</b>', 'Kata kunci: <b>' + escapeHtml(query) + '</b>', ''];
+    if (!results.length) lines.push('Produk tidak ditemukan. Coba kata kunci lain.');
+    for (const p of results) {
+      lines.push('• ' + escapeHtml(String(p.product_name || p.name || 'Produk')) + ' — <b>' + formatRupiah(p.price) + '</b>');
+    }
+    lines.push('');
+    lines.push('<i>' + results.length + (results.length === 12 ? ' hasil pertama ditampilkan.' : ' produk ditemukan.') + '</i>');
+    const payload = {
+      chat_id: chatId,
+      text: lines.join('\\n'),
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [
+        [{ text: '🔎 Cari lagi', callback_data: 'search:' + category }],
+        [{ text: '🛍️ LANJUT BELI DI TWIDYSHOP', url: SITE }],
+        [{ text: '↩️ Kembali ke subkategori', callback_data: 'brands:' + category }],
+        [{ text: '↩️ Menu Utama', callback_data: 'menu' }]
+      ] }
+    };
+    if (editMessageId) payload.message_id = editMessageId;
+    await call(editMessageId ? 'editMessageText' : 'sendMessage', payload);
+  } catch (error) {
+    console.error('[Telegram Bot] Pencarian gagal:', error.message);
+    await call('sendMessage', { chat_id: chatId, text: 'Pencarian sedang tidak tersedia. Silakan coba lagi.' });
+  }
+}
+
 async function handle(update) {
   const message = update.message;
   const callback = update.callback_query;
@@ -153,7 +189,13 @@ async function handle(update) {
     const data = String(callback.data || '');
     if (data.startsWith('cat:')) await showBrandMenu(callback.message.chat.id, data.slice(4), callback.message.message_id);
     else if (data.startsWith('brands:')) await showBrandMenu(callback.message.chat.id, data.slice(7), callback.message.message_id);
-    else if (data.startsWith('brand:')) {
+    else if (data.startsWith('search:')) {
+      const category = data.slice(7);
+      if (categoryBrands[category]) {
+        pendingSearch.set(callback.message.chat.id, category);
+        await call('sendMessage', { chat_id: callback.message.chat.id, text: '🔎 Ketik nama produk, game, provider, atau nominal yang ingin dicari. Contoh: Mobile Legends 86, Telkomsel 10.000, atau DANA 50.000.' });
+      }
+    } else if (data.startsWith('brand:')) {
       const [, category, index] = data.split(':');
       await showCatalog(callback.message.chat.id, category, 0, callback.message.message_id, Number(index));
     } else if (data.startsWith('page:')) {
@@ -163,7 +205,14 @@ async function handle(update) {
     return;
   }
   if (!message?.chat?.id) return;
-  const text = String(message.text || '').trim().toLowerCase();
+  const rawText = String(message.text || '').trim();
+  const pendingCategory = pendingSearch.get(message.chat.id);
+  if (pendingCategory && rawText && !rawText.startsWith('/')) {
+    pendingSearch.delete(message.chat.id);
+    await searchProducts(message.chat.id, pendingCategory, rawText);
+    return;
+  }
+  const text = rawText.toLowerCase();
   if (text === '/start' || text === '/menu' || text === 'menu') {
     await showMenu(message.chat.id);
     return;
